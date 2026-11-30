@@ -58,6 +58,8 @@ World :: struct {
 	segment_colliders_2d: map[Entity]SegmentCollider2D,
 	capsule_colliders_2d: map[Entity]CapsuleCollider2D,
 	disabled_entities: map[Entity]bool,
+	activation_version: u64, // Advances when an entity's local enabled state changes.
+	query_geometry_version: u64, // Component edits that can affect scene or native 3D query geometry.
 	lifetime_elapsed: map[Entity]f32,
 	lifetimes: map[Entity]Lifetime,
 	shape_renderers_2d: map[Entity]ShapeRenderer2D,
@@ -68,6 +70,7 @@ World :: struct {
 	model_animation_event_buffer: [dynamic]Model_Animation_Event,
 	model_animation_event_overflow: bool,
 	physics_2d, physics_3d: Physics_State,
+	physics_3d_hit_event_buffer: [dynamic]Physics_Hit_Event_3D,
 	generation:                  u32,
 	next_entity:                 u32,
 	entity_count:                int,
@@ -234,6 +237,7 @@ init :: proc() -> World {
 		circle_colliders_2d = make(map[Entity]CircleCollider2D),
 		physics_2d = physics_state_init(),
 		physics_3d = physics_state_init(),
+		physics_3d_hit_event_buffer = make([dynamic]Physics_Hit_Event_3D),
 		physics_3d_worker_count = 1,
 		box2d_bodies = make(map[Entity]b2.BodyId),
 		one_way_shapes_2d = make(map[u64]One_Way_Shape_2D),
@@ -336,6 +340,7 @@ destroy :: proc(world: ^World) {
 	delete(world.circle_colliders_2d)
 	physics_state_destroy(&world.physics_2d)
 	physics_state_destroy(&world.physics_3d)
+	delete(world.physics_3d_hit_event_buffer)
 	delete(world.box2d_bodies)
 	delete(world.one_way_shapes_2d)
 	delete(world.one_way_contacts_2d)

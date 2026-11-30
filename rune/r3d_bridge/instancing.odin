@@ -39,7 +39,7 @@ prepare_prop_sources :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Man
 		ctx.frame_stats.render_list_rebuilds>0 || ctx.prop_source_manager!=manager ||
 		ctx.prop_material_revision!=assets.material_asset_revision(manager)
 	if ctx.prop_sources==nil {ctx.prop_sources=make(map[ecs.Entity]Prop_Source)}
-	for e,entry in ctx.render_cache.entries {
+	for e,&entry in ctx.render_cache.entries {
 		signature:=u64(14695981039346656037)
 		mesh,has_mesh:=ecs.get_mesh_renderer(w,e)
 		sphere,has_sphere:=ecs.get_sphere_renderer(w,e)
@@ -105,7 +105,7 @@ instance_material_eligible :: proc(m:r3d.Material) -> bool {
 		m.stencil.mode==.ALWAYS && m.stencil.ref==0 && m.stencil.mask==255 && m.stencil.opFail==.KEEP && m.stencil.opZFail==.KEEP && m.stencil.opPass==.REPLACE
 }
 
-prop_batch_key :: proc(mesh:r3d.Mesh,material:r3d.Material,entry:Render_Entry,pass:Render_Pass,scale:rl.Vector3) -> (Prop_Batch_Key,bool) {
+prop_batch_key :: proc(mesh:r3d.Mesh,material:r3d.Material,entry:^Render_Entry,pass:Render_Pass,scale:rl.Vector3) -> (Prop_Batch_Key,bool) {
 	if !instance_material_eligible(material) || !ecs.component_value_valid(entry.pose) {return {},false}
 	key:=Prop_Batch_Key{mesh=mesh,material=material,scale=scale,pass=pass}
 	for axis in 0..<3 {
@@ -118,13 +118,13 @@ prop_batch_key :: proc(mesh:r3d.Mesh,material:r3d.Material,entry:Render_Entry,pa
 	return key,true
 }
 
-queue_prop :: proc(ctx:^Context,key:Prop_Batch_Key,entry:Render_Entry) {
+queue_prop :: proc(ctx:^Context,key:Prop_Batch_Key,entry:^Render_Entry) {
 	batch:=ctx.prop_batches[key]
 	append(&batch.pending,Prop_Root{entry.pose.position,entry.rotation}); batch.used=true
 	ctx.prop_batches[key]=batch
 }
 
-instance_entity :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Manager,e:ecs.Entity,entry:Render_Entry,pass:Render_Pass) -> bool {
+instance_entity :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Manager,e:ecs.Entity,entry:^Render_Entry,pass:Render_Pass) -> bool {
 	if ecs.has_component_data(w,e,"CloudVolume") {return false}
 	mesh_renderer,has_mesh:=ecs.get_mesh_renderer(w,e)
 	sphere,has_sphere:=ecs.get_sphere_renderer(w,e)

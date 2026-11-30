@@ -71,6 +71,8 @@ R3D_Material_Asset :: struct {
 }
 
 Context :: struct {
+	// Advances when an installed model can change scene query bounds.
+	model_bounds_version: u64,
 	// Borrowed, optional CPU pool. Batch barriers precede World/GPU mutations.
 	worker_pool: ^jobs.Pool,
 	material_reloads: map[string]^Material_Reload_Request,
@@ -135,8 +137,11 @@ Context :: struct {
 	light_shafts_shader: ^r3d.ScreenShader,
 	light_shafts_attempted: bool,
 	filtered_depth: Depth_Pass3D,
+	filtered_depth_prop_cache_disabled: bool,
+	depth_prop_frustum: Depth_Prop_Frustum,
 	distortion_shader: ^r3d.ScreenShader,
 	distortion_attempted: bool,
+	distortion_mode: Distortion_Mode, // Compare uniform writes or disable distortion for diagnostics.
 	// Follow the window framebuffer by default; disable for a fixed internal resolution.
 	match_framebuffer: bool,
 	// Internal resolution relative to the physical framebuffer; defaults to one.
@@ -746,6 +751,7 @@ load_model :: proc(
 		animations_attempted = already_loaded && previous.animations_loaded,
 		animation_sources_revision = animation_source_revision(ctx, asset_manager, path),
 	}
+	if !already_loaded || loaded.aabb != previous.model.aabb {ctx.model_bounds_version += 1}
 	return loaded, true
 }
 

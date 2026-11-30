@@ -331,6 +331,24 @@ followed by a new-pair begin. End events may reference removed entities; check
 `ecs.is_alive` before accessing their components. Full scene replacement and
 physics shutdown clear events and pairs.
 
+### 3D impacts
+
+Set `RigidBody3D.enable_hit_events` to `true` in JSON or through `ecs.set` to
+request solid impact events for that body's colliders. The default is `false`.
+Box3D needs one participant to opt in and confirms a normal impulse at an
+approach speed above its hit threshold, which defaults to 1 metre per second.
+This can include a speculative contact point before the shapes visibly touch.
+
+Read `ecs.physics_3d_hit_events(world)` in `post_physics`. Each
+`Physics_Hit_Event_3D` gives the `Physics_Shape` values `a` and `b`, a
+world-space `point`, a `normal` pointing from `a` to `b`, and positive
+`approach_speed` in metres per second. The borrowed slice remains valid until
+the next 3D physics update or shutdown and includes hits from all substeps of
+that update. Check entity liveness if other systems can remove bodies during
+consumption. Hit events and begin/end events are independent streams. The
+3D character motor's query capsule reports driving contacts through its own
+state in [CharacterController3D](character-controller-3d.md#runtime-state-and-edits).
+
 ## Direct backend access
 
 `world.box2d_world` and `world.box3d_world` expose native world IDs.

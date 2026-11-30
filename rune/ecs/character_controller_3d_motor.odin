@@ -29,26 +29,40 @@ character_support_3d :: proc(world:^World,state:^Character_Controller_State_3D,h
 	} else {state.support_entity=0;state.support_velocity={}}
 }
 
-character_push_3d :: proc(query:^Character_Plane_Query_3D,position,velocity:[3]f32,force,dt:f32,support:Entity) {
-	if force == 0 {return}
+character_push_3d :: proc(query:^Character_Plane_Query_3D,position,velocity:[3]f32,force,dt:f32,state:^Character_Controller_State_3D) {
 	for plane,i in query.planes {
 		owner := query.owners[i]
-		if owner == support || plane.plane.offset < -0.01 {continue}
-		duplicate := false
-		for j in 0..<i {if query.owners[j] == owner {duplicate=true;break}}
-		if duplicate {continue}
-		native,valid := physics_3d_native_body(query.world,owner)
-		if !valid || b3.Body_GetType(native) != .dynamicBody {continue}
+		if owner == state.support_entity || plane.plane.offset < -0.01 {continue}
 		normal := character_array_3d(plane.plane.normal)
-		normal-=query.up*character_dot_3d(normal,query.up)
+		vertical := character_dot_3d(normal,query.up)
+		normal-=query.up*vertical
 		length := character_length_3d(normal)
 		if length < 0.01 {continue}
 		normal /= length
+		// Keep the first-plane impulse rule. Reports instead use the first
+		// qualifying lateral plane, even when the body also has a floor plane.
+		push := force != 0
+		if push {
+			for prior in query.owners[:i] {if prior == owner {push=false;break}}
+		}
+		report := state.dynamic_contact_count < len(state.dynamic_contacts) &&
+			abs(vertical) < query.min_up && character_dot_3d(velocity,normal) < 0
+		if report {
+			for contact in state.dynamic_contacts[:state.dynamic_contact_count] {if contact.entity == owner {report=false;break}}
+		}
+		if !push && !report {continue}
+		native,valid := physics_3d_native_body(query.world,owner)
+		if !valid || b3.Body_GetType(native) != .dynamicBody {continue}
 		point := position+query.points[i]
 		native_point := b3.Pos{point[0],point[1],point[2]}
 		relative := velocity-character_array_3d(b3.Body_GetWorldPointVelocity(native,native_point))
-		if character_dot_3d(relative,normal) >= 0 {continue}
-		b3.Body_ApplyLinearImpulse(native,character_vec_3d(-normal*force*dt),native_point,true)
+		approach_speed := -character_dot_3d(relative,normal)
+		if approach_speed <= 0 {continue}
+		if report {
+			state.dynamic_contacts[state.dynamic_contact_count]={entity=owner,point=point,approach_speed=approach_speed}
+			state.dynamic_contact_count+=1
+		}
+		if push {b3.Body_ApplyLinearImpulse(native,character_vec_3d(-normal*force*dt),native_point,true)}
 	}
 }
 
@@ -76,6 +90,8 @@ character_controllers_3d_step :: proc(world:^World,dt:f32,only_entity:Entity=0) 
 			if set_transform(world,entity,pose) {world.character_controller_states_3d[entity]=state}
 			continue
 		}
+		state.dynamic_contact_count=0
+		state.dynamic_contacts={}
 		up := state.up
 		if character_length_3d(up) < 0.0001 {up={0,1,0}}
 		query.up=up
@@ -226,7 +242,7 @@ character_controllers_3d_step :: proc(world:^World,dt:f32,only_entity:Entity=0) 
 		}
 		// Preserve vertical velocity on slopes but cancel a jump at a ceiling.
 		character_collect_planes_3d(&query,position,config.radius,state.height)
-		character_push_3d(&query,position,state.velocity+external_velocity,config.push_force,dt,state.support_entity)
+		character_push_3d(&query,position,state.velocity+external_velocity,config.push_force,dt,&state)
 		for plane in query.planes {
 			if plane.plane.offset < -0.01 {continue}
 			normal:=character_array_3d(plane.plane.normal)
@@ -265,6 +281,14 @@ character_controllers_3d_step :: proc(world:^World,dt:f32,only_entity:Entity=0) 
 			state.grounded=grounded
 		}
 		if !state.grounded {state.support_entity=0;state.ground_normal={}}
+		// The final snap can land on a different support from the initial probe.
+		for contact,i in state.dynamic_contacts[:state.dynamic_contact_count] {
+			if contact.entity != state.support_entity {continue}
+			state.dynamic_contact_count-=1
+			copy(state.dynamic_contacts[i:],state.dynamic_contacts[i+1:state.dynamic_contact_count+1])
+			state.dynamic_contacts[state.dynamic_contact_count]={}
+			break
+		}
 		if state.dashing {
 			state.dash_remaining=max(0,state.dash_remaining-dt)
 			state.dash_resume_velocity=ordinary_velocity

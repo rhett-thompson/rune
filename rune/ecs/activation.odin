@@ -19,6 +19,7 @@ set_enabled :: proc(world: ^World, entity: Entity, enabled: bool) -> bool {
 	if !is_alive(world, entity) {return false}
 	if is_locally_enabled(world, entity) == enabled {return true}
 	if enabled {delete_key(&world.disabled_entities, entity)} else {world.disabled_entities[entity] = true}
+	world.activation_version += 1
 	refresh_activation(world, entity)
 	return true
 }

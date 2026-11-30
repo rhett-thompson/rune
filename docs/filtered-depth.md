@@ -70,8 +70,11 @@ scene. Exclusions are indexed once per pass rather than walking each excluded
 root's ancestry for every draw.
 
 Before submitting ordinary stock cubes, planes, and quads, Rune tests their
-prepared bounds against the auxiliary view's own frustum. Bounds touching the
-frustum, compound renderers, custom surface shaders, billboards, and unavailable
+prepared bounds against the auxiliary view's own frustum. It reuses oriented
+bounds while the composed pose and local bounds match, and reuses the test
+result while the native clipping planes also match. Live renderer and material
+checks still run on each geometric rejection. Bounds touching the frustum,
+compound renderers, custom surface shaders, billboards, and unavailable
 material or geometry information retain their submissions. The main renderer
 continues to submit geometry for the scene and shadow passes independently.
 
@@ -100,6 +103,10 @@ still produces the requested auxiliary texture for effective filters.
 ordinary render-list entries sent to the auxiliary draw path and skipped by its
 frustum test. The counters exclude static clusters, terrain, and subtrees
 selected by the filter.
+`filtered_depth_prop_bounds_built` and `filtered_depth_prop_bounds_reused`
+count oriented bounds preparation and reuse. `filtered_depth_prop_frustum_tests`
+and `filtered_depth_prop_frustum_reused` count tests and reused results.
+`filtered_depth_prop_cpu_ms` includes culling and submission in the prop loop.
 `gpu_backend_ms` measures the scene GPU timestamp interval including auxiliary
 depth, its copy and the main view. It excludes earlier overlay views, game UI
 and presentation, and can include GPU idle time during CPU submission. It is

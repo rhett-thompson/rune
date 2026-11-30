@@ -120,6 +120,7 @@ record_component_change :: proc(
 	name: string,
 	kind: Component_Change_Kind,
 ) {
+	if component_affects_query_geometry(world, entity, name) {world.query_geometry_version += 1}
 	// Only mesh collision uses composed poses. Unrelated moving bodies and
 	// visual effects already update their own native pose, or have no collision.
 	if name == "Transform" && !world.physics_3d.needs_sync &&
@@ -136,6 +137,26 @@ record_component_change :: proc(
 			kind    = kind,
 			version = world.component_change_version,
 		}
+}
+
+@(private)
+component_affects_query_geometry :: proc(world: ^World, entity: Entity, name: string) -> bool {
+	switch name {
+	case "MeshRenderer", "ModelRenderer", "SphereRenderer", "Terrain",
+	     "RigidBody3D", "BoxCollider", "SphereCollider":
+		return true
+	case "Transform":
+		// An ancestor may move rendered or collidable descendants.
+		if world.child_counts[entity] != 0 {return true}
+		_, mesh := world.mesh_renderers[entity]
+		_, model := world.model_renderers[entity]
+		_, sphere := world.sphere_renderers[entity]
+		_, static_mesh := world.static_meshes[entity]
+		_, terrain := world.terrains[entity]
+		_, native := world.box3d_bodies[entity]
+		return mesh || model || sphere || static_mesh || terrain || native
+	}
+	return false
 }
 
 // set_entity_metadata assigns scene-owned identity and filtering data. Non-empty

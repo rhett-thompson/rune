@@ -150,6 +150,14 @@ thinning, see `docs/terrain.md` and the rendering reference.
   motor only for that actor, without advancing other controllers or rigid
   bodies. Do not also world-step the same actor for that interval. See
   `docs/character-controller-3d.md` and the gameplay/scenes reference.
+- For gameplay reactions to pushing into a dynamic body, read
+  `state.dynamic_contacts[:state.dynamic_contact_count]` after the character
+  motor step. The bounded lateral contacts come from the motor's existing
+  collision planes, including when `push_force` is zero. See
+  `docs/character-controller-3d.md` for contact lifetime and units.
+- For native 3D rigid-body impacts, opt in with
+  `RigidBody3D.enable_hit_events` and consume `ecs.physics_3d_hit_events(world)`
+  in `post_physics`. See `docs/physics.md` for thresholds and event ownership.
 - Use asset-manager material previews for live material authoring; they update
   existing renderer caches without changing files. Clone borrowed material data,
   save JSON through the tool, and clear previews when live authoring ends. See
@@ -163,6 +171,8 @@ thinning, see `docs/terrain.md` and the rendering reference.
   per-draw material alpha without replacing geometry or changing collision.
   Games own timing and cleanup; mesh replacement resets opacity to one. See
   the subsystem reference and `docs/static-geometry.md` for blend behavior.
+- Pass `occlusion=false` to the runtime static mesh setters for frequently
+  moving render details. See the rendering reference and `docs/static-geometry.md`.
 - Use `r3d_bridge.scene_sphere_cast` for finite-width obstruction against rendered
   geometry, including CPU meshes without colliders. Combine it with
   `ecs.physics_3d_sphere_cast` for native-only surfaces. See the rendering

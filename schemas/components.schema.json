@@ -919,7 +919,8 @@
         "type": { "type": "string", "enum": ["dynamic", "kinematic", "static"], "default": "dynamic" },
         "linear_damping": { "type": "number", "minimum": 0, "default": 0 },
         "angular_damping": { "type": "number", "minimum": 0, "default": 0 },
-        "allow_fast_rotation": { "type": "boolean", "default": false }
+        "allow_fast_rotation": { "type": "boolean", "default": false },
+        "enable_hit_events": { "type": "boolean", "default": false }
       },
       "additionalProperties": false
     },

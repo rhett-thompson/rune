@@ -12,7 +12,12 @@ Render_Stats :: struct {
 	filtered_depth_cpu_ms: f64,
 	filtered_depth_passes: int,
 	filtered_depth_props_submitted, filtered_depth_props_rejected: int,
+	filtered_depth_prop_bounds_built, filtered_depth_prop_bounds_reused: int,
+	filtered_depth_prop_frustum_tests, filtered_depth_prop_frustum_reused: int,
+	filtered_depth_prop_cpu_ms: f64,
 	filtered_depth_frustum_skipped: bool,
+	distortion_visible_volumes, distortion_uniform_writes: int,
+	distortion_uniform_cpu_ms: f64,
 	static_meshes, static_enabled, static_uploads: int,
 	static_submitted, static_triangles_submitted: int,
 	static_clusters, static_clusters_outside_view, static_meshes_skipped: int,
@@ -110,7 +115,7 @@ prepare_static_groups :: proc(ctx:^Context,world:^ecs.World) {
 	for entity,&cache in ctx.static_meshes {
 		node:=static_transform_node(ctx,world,entity)
 		if cache.node_version!=node.version {
-			ctx.occlusion.dirty=true
+			if !cache.occlusion_excluded {ctx.occlusion.dirty=true}
 			cache.node_version=node.version
 			cache.enabled=node.enabled
 			cache.valid=node.has_transform && ecs.component_value_valid(node.pose)

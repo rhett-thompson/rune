@@ -86,9 +86,16 @@ frustum_may_intersect_transformed_box :: proc(frustum: ^r3d.Frustum, local: rl.B
 
 @(private)
 frustum_may_intersect_box_at_pose :: proc(frustum: ^r3d.Frustum, local: rl.BoundingBox, pose: ecs.Transform, cached_rotation: ^rl.Quaternion = nil) -> bool {
-	if frustum == nil || !ecs.component_value_valid(pose) ||
-	   !scene_query_vector_valid(local.min) || !scene_query_vector_valid(local.max) {return true}
-	for axis in 0..<3 {if local.min[axis] > local.max[axis] {return true}}
+	if frustum == nil {return true}
+	box, valid := padded_oriented_box_at_pose(local, pose, cached_rotation)
+	return !valid || r3d.FrustumIntersectsOrientedBox(frustum, box)
+}
+
+@(private)
+padded_oriented_box_at_pose :: proc(local: rl.BoundingBox, pose: ecs.Transform, cached_rotation: ^rl.Quaternion) -> (r3d.OrientedBox, bool) {
+	if !ecs.component_value_valid(pose) || !scene_query_vector_valid(local.min) ||
+	   !scene_query_vector_valid(local.max) {return {}, false}
+	for axis in 0..<3 {if local.min[axis] > local.max[axis] {return {}, false}}
 	identity := rl.Quaternion(1)
 	rotation := identity
 	if cached_rotation != nil {rotation = cached_rotation^}
@@ -104,10 +111,10 @@ frustum_may_intersect_box_at_pose :: proc(frustum: ^r3d.Frustum, local: rl.Bound
 	center := pose.position + offset
 	scale := [3]f32{abs(pose.scale[0]), abs(pose.scale[1]), abs(pose.scale[2])}
 	half := (local.max-local.min)*0.5*scale
-	if !scene_query_vector_valid(center) || !scene_query_vector_valid(half) {return true}
+	if !scene_query_vector_valid(center) || !scene_query_vector_valid(half) {return {}, false}
 	magnitude := max(abs(center[0]), abs(center[1]), abs(center[2]), half[0], half[1], half[2])
 	pad := 0.01+magnitude*0.000004
 	box.center = center
 	box.halfExtents = half + [3]f32{pad, pad, pad}
-	return r3d.FrustumIntersectsOrientedBox(frustum, box)
+	return box, true
 }

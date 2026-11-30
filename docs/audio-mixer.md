@@ -39,7 +39,9 @@ distance falloff; it does not add geometry occlusion or HRTF processing.
 
 Changes affect buffered sounds, all overlapping aliases, looping sounds, and
 streaming music on the next audio update. A newly played sound uses the current
-gain immediately. Scene loops advance fades using frame time even when gameplay
+gain immediately. Preloaded spatial buffered one-shots skip spatial updates before
+their first play. Playback applies the current position, gain, pan, and pitch before
+starting the voice. Scene loops advance fades using frame time even when gameplay
 is paused. For manually managed audio call `audio.update(&system, &world, dt)`;
 the optional third argument defaults to zero for compatibility.
 

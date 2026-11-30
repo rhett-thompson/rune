@@ -17,6 +17,8 @@ Distortion_Volume :: struct {
 
 Max_Distortion_Volumes :: 32
 
+Distortion_Mode :: enum {Used_Uniforms, Full_Uniforms, Disabled}
+
 distortion_volume_bounds :: proc(v: Distortion_Volume) -> (rl.BoundingBox, bool) {
 	for value in v.position {if math.is_nan(value) || math.is_inf(value) || abs(value)>1e12 {return {}, false}}
 	for value in v.radius {if !(value>0.0001) || math.is_inf(value) || value>1e8 {return {}, false}}
@@ -79,8 +81,15 @@ pack_distortion_volumes :: proc(volumes: []Distortion_Volume, time: f32) -> (pac
 	return
 }
 
+distortion_uniform_write_count :: proc(volume_count: int) -> int {
+	if volume_count<=0 {return 0}
+	// The shader stops at the first zero-strength slot. An odd count
+	// carries that slot in its last matrix; an even count needs another.
+	return min(Max_Distortion_Volumes/2, volume_count/2+1)
+}
+
 prepare_distortion :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, settings: Scene3D_Settings, camera: rl.Camera3D) -> bool {
-	if len(settings.distortion_volumes)==0 {return false}
+	if ctx.distortion_mode==.Disabled || len(settings.distortion_volumes)==0 {return false}
 	width,height: i32
 	r3d.GetResolution(&width,&height)
 	frustum:=r3d.GetFrustum()
@@ -96,6 +105,11 @@ prepare_distortion :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, settin
 	}
 	if ctx.distortion_shader==nil {return false}
 	packed:=pack_distortion_volumes(selected[:count],material_shader_clock(settings,rl.GetTime()))
-	for i in 0..<len(packed) {r3d.SetScreenShaderUniform(ctx.distortion_shader,fmt.ctprintf("u_volumes%d",i),&packed[i])}
+	writes:=len(packed) if ctx.distortion_mode==.Full_Uniforms else distortion_uniform_write_count(count)
+	started:=rl.GetTime()
+	for i in 0..<writes {r3d.SetScreenShaderUniform(ctx.distortion_shader,fmt.ctprintf("u_volumes%d",i),&packed[i])}
+	ctx.frame_stats.distortion_uniform_cpu_ms=(rl.GetTime()-started)*1000
+	ctx.frame_stats.distortion_visible_volumes=count
+	ctx.frame_stats.distortion_uniform_writes=writes
 	return true
 }

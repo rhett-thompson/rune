@@ -764,6 +764,7 @@ Box3D body configuration, normally paired with `Transform` and `BoxCollider` or 
 | `linear_damping` | number; ≥ 0 | `0` | Linear velocity damping. |
 | `angular_damping` | number; ≥ 0 | `0` | Angular velocity damping. |
 | `allow_fast_rotation` | boolean | `false` | Allow fast native-body rotation. |
+| `enable_hit_events` | boolean | `false` | Enable [native 3D impact events](physics.md#3d-impacts) for this body's colliders. |
 
 ### BoxCollider
 

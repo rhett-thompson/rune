@@ -15,6 +15,14 @@ CharacterController3D :: struct {
 	push_force: f32,
 }
 
+Character_Max_Dynamic_Contacts_3D :: 8
+
+Character_Dynamic_Contact_3D :: struct {
+	entity: Entity,
+	point: [3]f32, // World-space contact point.
+	approach_speed: f32, // Positive relative normal speed in metres per second.
+}
+
 Character_Controller_State_3D :: struct {
 	active, grounded, crouched, stand_blocked, stepped: bool,
 	// Runtime movement override; configuration remains the normal walking motor.
@@ -25,6 +33,9 @@ Character_Controller_State_3D :: struct {
 	support_entity: Entity,
 	support_local_point, support_world_point, support_velocity: [3]f32,
 	inherited_velocity: [3]f32,
+	// The valid prefix is replaced on each motor step. Each body appears once.
+	dynamic_contact_count: int,
+	dynamic_contacts: [Character_Max_Dynamic_Contacts_3D]Character_Dynamic_Contact_3D,
 	// Additive tangent motion consumed by the next fixed physics step. It does
 	// not alter the requested direction or retain momentum after that step.
 	pending_external_velocity: [3]f32,

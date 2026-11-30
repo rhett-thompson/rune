@@ -281,6 +281,21 @@ ordinary collision pushing can still queue impulses on contacted dynamic bodies.
 Use bounded positive time and avoid stepping the same actor again through world
 physics for the same interval. See `docs/character-controller-3d.md`.
 
+To react when a 3D character drives into dynamic obstacles, read
+`state.dynamic_contacts[:state.dynamic_contact_count]` after the motor step
+(`post_physics` in the normal world loop). Its entries are distinct per step
+and give the body entity, world-space contact point, and relative lateral
+approach speed. `push_force=0` disables impulses and still reports contacts.
+Each new step replaces the list, so apply any entry or cooldown rules in game
+code. See `docs/character-controller-3d.md` and
+`rune/ecs/character_controller_3d_motor.odin`.
+
+For native solid impacts, set `RigidBody3D.enable_hit_events` on one or both
+bodies and consume `ecs.physics_3d_hit_events(world)` in `post_physics`. Each
+entry gives shape owners, a world point, an A-to-B normal, and the positive
+approach speed. The borrowed slice lasts until the next 3D update or shutdown.
+See `docs/physics.md` for the native threshold and buffer semantics.
+
 For a moving 3D support, grounded motor `velocity` is support-relative and
 airborne velocity includes the captured support motion. The motor handles the
 takeoff/landing conversion; do not add platform velocity again on a jump. If the

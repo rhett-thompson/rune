@@ -11,34 +11,36 @@ Static_Mesh :: struct {
 	query_mesh: ^b3.MeshData, // Lazy BVH of visible triangles; never installs collision.
 	revision: u64,
 	opacity: f32,
+	occlusion_excluded: bool, // Bypass the renderer's CPU occlusion pass.
 	body_transform: Transform,
 	body_layers: u64,
 }
 
 // Optional collision geometry lets callers simplify physics independently of
 // visible detail. collidable=false installs only render data (e.g. surface paint).
-// Both inputs remain caller-owned; invalid replacements are atomic.
-set_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, collision: ^geometry.Mesh = nil, collidable := true) -> bool {
-	return install_static_mesh(world, entity, data, collision, collidable, false)
+// occlusion=false keeps the mesh out of CPU occlusion. Both inputs remain
+// caller-owned; invalid replacements are atomic.
+set_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, collision: ^geometry.Mesh = nil, collidable := true, occlusion := true) -> bool {
+	return install_static_mesh(world, entity, data, collision, collidable, occlusion, false)
 }
 
 // Move independently owned, persistent vertex/index buffers into the World.
 // Success zeros data; failure leaves it and the installed mesh unchanged.
 // Collision remains caller-owned and is copied by Box3D, including when it is data.
-set_static_mesh_owned :: proc(world: ^World, entity: Entity, data: ^geometry.Mesh, collision: ^geometry.Mesh = nil, collidable := true) -> bool {
+set_static_mesh_owned :: proc(world: ^World, entity: Entity, data: ^geometry.Mesh, collision: ^geometry.Mesh = nil, collidable := true, occlusion := true) -> bool {
 	if world == nil || data == nil {return false}
 	// Reject borrowed installed buffers before removal can invalidate them.
 	for _, state in world.static_meshes {
 		if raw_data(state.data.vertices) == raw_data(data.vertices) ||
 		   raw_data(state.data.indices) == raw_data(data.indices) {return false}
 	}
-	if !install_static_mesh(world, entity, data^, collision, collidable, true) {return false}
+	if !install_static_mesh(world, entity, data^, collision, collidable, occlusion, true) {return false}
 	data^ = {}
 	return true
 }
 
 @(private)
-install_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, collision: ^geometry.Mesh, collidable, transfer: bool) -> bool {
+install_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, collision: ^geometry.Mesh, collidable, occlusion, transfer: bool) -> bool {
 	if world == nil {return false}
 	if !is_alive(world,entity) || !geometry.valid(data) {return false}
 	if !collidable && collision!=nil {return false}
@@ -74,7 +76,7 @@ install_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, 
 	}
 	remove_static_mesh(world,entity)
 	world.static_mesh_revision += 1
-	world.static_meshes[entity] = {data=copy_data,mesh=mesh,revision=world.static_mesh_revision,opacity=1}
+	world.static_meshes[entity] = {data=copy_data,mesh=mesh,revision=world.static_mesh_revision,opacity=1,occlusion_excluded=!occlusion}
 	if mesh != nil {world.physics_3d.needs_sync = true}
 	return true
 }

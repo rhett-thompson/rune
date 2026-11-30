@@ -165,6 +165,13 @@ entire projected bounds fit strictly inside one blocker and its nearest depth
 is behind the blocker's farthest depth, with extra depth and pixel margins.
 This intentionally retains meshes when several surfaces jointly hide them.
 
+Pass `occlusion=false` to `ecs.set_static_mesh` or `ecs.set_static_mesh_owned`
+for frequently moving render details such as decals. These meshes bypass CPU
+blocker extraction, target tests, warmup, and occlusion cache invalidation from
+their own movement. Frustum culling, shadows, collision, and rendered scene
+queries use their usual settings. Omit the argument to participate in CPU
+occlusion when the bridge enables it.
+
 Preparation skips material checks and blocker-face extraction for meshes whose
 cached world bounds lie wholly outside the camera frustum. Invalid bounds or
 frustum data retain the conservative path, and meshes becoming visible are

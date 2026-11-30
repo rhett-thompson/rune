@@ -12,6 +12,7 @@ Render_Entry :: struct {
 	transform: rl.Matrix,
 	rotation: rl.Quaternion,
 	prepared: bool,
+	depth_bounds: Depth_Prop_Bounds,
 }
 Render_Cache :: struct {
 	generation: u32,
@@ -29,12 +30,12 @@ release_render_cache :: proc(ctx:^Context) {
 }
 
 mark_render_entity :: proc(c:^Render_Cache,e:ecs.Entity,mask:u8) {
-	entry:=c.entries[e]; entry.next_mask|=mask; c.entries[e]=entry
+	if entry:=&c.entries[e]; entry!=nil {entry.next_mask|=mask}
+	else {c.entries[e]={next_mask=mask}}
 }
 
 append_render_tree :: proc(c:^Render_Cache,w:^ecs.World,e:ecs.Entity) {
-	entry:=c.entries[e]
-	mask:=entry.mask
+	mask:=c.entries[e].mask
 	if mask&Render_Plane!=0 {append(&c.planes,e)}
 	if mask&Render_Other!=0 {append(&c.others,e)}
 	for child in ecs.child_entities(w,e) {append_render_tree(c,w,child)}
@@ -80,6 +81,7 @@ prepare_render_cache :: proc(ctx:^Context,w:^ecs.World) {
 			entry.rotation=rotation_quaternion(node.pose)
 			entry.transform=detail_transform_with_rotation(node.pose,entry.rotation)
 			entry.prepared=true
+			entry.depth_bounds={}
 			ctx.frame_stats.render_matrices_rebuilt+=1
 		}
 	}
@@ -98,7 +100,7 @@ draw_cached_entities :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Man
 	if batch_rebuild {begin_prop_batches(ctx)}
 	for e in ctx.render_cache.planes {
 		if !ctx.render_cache.nodes[e].enabled {continue}
-		entry:=ctx.render_cache.entries[e]
+		entry:=&ctx.render_cache.entries[e]
 		if ctx.instancing_enabled {
 			source:=ctx.prop_sources[e]
 			if batch_rebuild {source.instanced=instance_entity(ctx,w,manager,e,entry,.Plane_Only); ctx.prop_sources[e]=source}
@@ -109,7 +111,7 @@ draw_cached_entities :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Man
 	if ctx.instancing_enabled {draw_prop_batches(ctx,.Plane_Only,!batch_rebuild)}
 	for e in ctx.render_cache.others {
 		if !ctx.render_cache.nodes[e].enabled {continue}
-		entry:=ctx.render_cache.entries[e]
+		entry:=&ctx.render_cache.entries[e]
 		if ctx.instancing_enabled {
 			source:=ctx.prop_sources[e]
 			if batch_rebuild {source.instanced=instance_entity(ctx,w,manager,e,entry,.Non_Plane); ctx.prop_sources[e]=source}

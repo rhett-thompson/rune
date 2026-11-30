@@ -4,7 +4,9 @@ import "core:math"
 import "core:math/linalg"
 import "core:mem"
 import "core:strings"
+import "core:time"
 import "rune:ecs"
+import "rune:profile"
 import rl "vendor:raylib"
 
 Audio_Voice :: struct {
@@ -19,6 +21,11 @@ Audio_Voice :: struct {
 Buffered_Source :: struct {
 	sound: rl.Sound,
 	references: int,
+}
+
+Audio_Update_Stats :: struct {
+	update_cpu_ms: f64,
+	idle_preloaded_spatial_skipped, idle_preloaded_spatial_updated: int,
 }
 
 Audio_Instance :: struct {
@@ -63,6 +70,8 @@ Audio_System :: struct {
 	arena:            ^mem.Dynamic_Arena,
 	available:        bool,
 	owns_device:      bool,
+	update_stats:     Audio_Update_Stats, // Last update in development builds.
+	force_preloaded_spatial_updates: bool, // Development benchmark control.
 }
 
 init :: proc(project_root: string) -> Audio_System {
@@ -114,6 +123,16 @@ retain_string :: proc(system: ^Audio_System, value: string) -> string {
 // update synchronizes configured players, starts play_on_start sounds, and
 // advances clip sequences and restarts looping sounds when their current play ends.
 update :: proc(system: ^Audio_System, world: ^ecs.World, dt: f32 = 0) {
+	update_started: time.Tick
+	when !profile.Player_Build {
+		update_started = time.tick_now()
+		system.update_stats = {}
+	}
+	defer {
+		when !profile.Player_Build {
+			system.update_stats.update_cpu_ms = time.duration_milliseconds(time.tick_since(update_started))
+		}
+	}
 	update_mixer(&system.mixer,dt)
 	if !system.available {return}
 	update_reverb_gains(system)
@@ -139,6 +158,19 @@ update :: proc(system: ^Audio_System, world: ^ecs.World, dt: f32 = 0) {
 		system.instances[key] = instance
 		starting := player.play_on_start && !instance.started && !instance.stop_requested
 		sequential := plays_clip_sequence(player)
+		// A nonempty alias pool with no playback history was reserved by preload.
+		// First playback applies current spatial settings before starting the voice.
+		if player.spatial && !instance.streaming && !player.looping && !sequential &&
+		   len(instance.voices) > 0 && !starting && !instance.started &&
+		   !instance.stop_requested && instance.next_sequence == 0 {
+			when !profile.Player_Build {
+				if !system.force_preloaded_spatial_updates {
+					system.update_stats.idle_preloaded_spatial_skipped += 1
+					continue
+				}
+				system.update_stats.idle_preloaded_spatial_updated += 1
+			} else {continue}
+		}
 		if sequential && instance.started && !instance.stop_requested &&
 		   has_next_clip(instance, player) && !source_is_playing(instance) {
 			if !advance_clip_sequence(system, key, player, instance.clip_index) {

@@ -291,6 +291,12 @@ render pixels. This is screen-space refraction of visible scene color; it cannot
 reveal surfaces hidden from the camera or distinguish the depth of transparent
 clouds, which do not write opaque depth.
 
+The bridge writes only the uniform matrices needed for those volumes and the
+shader's stop marker. `Render_Stats` reports the selected volume count, matrix
+writes, and CPU time in the uniform setter loop. Set `Context.distortion_mode`
+to `.Full_Uniforms` to compare with writing all sixteen matrices or
+`.Disabled` to inspect the view without the effect.
+
 On Windows/Linux AMD64, distortion runs after fog and transparent clouds, before
 the camera-local foreground overlay and HDR effects. Weapons and later HUD/debug
 draws stay undistorted. Other targets retain the atmospheric `SCENE` compatibility

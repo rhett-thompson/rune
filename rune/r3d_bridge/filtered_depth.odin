@@ -149,13 +149,15 @@ render_scene_depth_internal :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.W
 	draw_terrains(ctx,world,manager,filter)
 	draw_terrain_details(ctx,world,manager,camera.position,filter)
 	prop_frustum:=&frustum if occlusion_frustum_valid(&frustum) else nil
+	prop_started:=rl.GetTime()
+	prepare_depth_prop_frustum(ctx,prop_frustum)
 	for pass in ([2]Render_Pass{.Plane_Only,.Non_Plane}) {
 		entities:=ctx.render_cache.planes[:] if pass==.Plane_Only else ctx.render_cache.others[:]
 		for entity in entities {
 			if excluded[entity] || !ctx.render_cache.nodes[entity].enabled {continue}
 			if pass==.Non_Plane && ecs.has_component_data(world,entity,"CloudVolume") {continue}
-			entry:=ctx.render_cache.entries[entity]
-			if depth_stock_prop_outside_frustum(ctx,world,manager,entity,&entry,pass,prop_frustum) {
+			entry:=&ctx.render_cache.entries[entity]
+			if depth_stock_prop_outside_frustum(ctx,world,manager,entity,entry,pass,prop_frustum) {
 				saved_stats.filtered_depth_props_rejected+=1
 				continue
 			}
@@ -163,6 +165,11 @@ render_scene_depth_internal :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.W
 			draw_entity(ctx,world,manager,entity,entry.pose,pass,&entry.transform)
 		}
 	}
+	saved_stats.filtered_depth_prop_cpu_ms=(rl.GetTime()-prop_started)*1000
+	saved_stats.filtered_depth_prop_bounds_built=ctx.frame_stats.filtered_depth_prop_bounds_built
+	saved_stats.filtered_depth_prop_bounds_reused=ctx.frame_stats.filtered_depth_prop_bounds_reused
+	saved_stats.filtered_depth_prop_frustum_tests=ctx.frame_stats.filtered_depth_prop_frustum_tests
+	saved_stats.filtered_depth_prop_frustum_reused=ctx.frame_stats.filtered_depth_prop_frustum_reused
 	update_material_shader_time(ctx,{material_time=material_time,material_time_override=true},f64(material_time))
 	r3d.End()
 	depth:rl.Texture2D

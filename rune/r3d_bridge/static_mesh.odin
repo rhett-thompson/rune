@@ -14,6 +14,7 @@ Static_Mesh_Cache :: struct {
 	pose_cached: bool,
 	node_version: u64,
 	enabled, valid, shadows: bool,
+	occlusion_excluded: bool,
 	occlusion_faces: []Occlusion_Face,
 	occlusion_world_faces: []Occlusion_World_Face,
 	occlusion_world_transform: rl.Matrix,
@@ -41,10 +42,12 @@ prepare_static_meshes :: proc(ctx: ^Context, world: ^ecs.World) {
 	for entity in removed {
 		cache:=ctx.static_meshes[entity]
 		r3d.UnloadMesh(cache.mesh); release_occlusion_faces(&cache)
-		delete_key(&ctx.static_meshes,entity); ctx.occlusion.dirty=true
+		delete_key(&ctx.static_meshes,entity)
+		if !cache.occlusion_excluded {ctx.occlusion.dirty=true}
 	}
 	for entity,state in world.static_meshes {
-		if old,ok:=ctx.static_meshes[entity]; ok && old.revision==state.revision {continue}
+		old,replacing:=ctx.static_meshes[entity]
+		if replacing && old.revision==state.revision {continue}
 		vertices:=make([]r3d.Vertex,len(state.data.vertices))
 		for v,i in state.data.vertices {
 			n:=v.normal
@@ -55,10 +58,10 @@ prepare_static_meshes :: proc(ctx: ^Context, world: ^ecs.World) {
 		delete(vertices)
 		if !r3d.IsMeshValid(mesh) {continue}
 		mesh.shadowCastMode=.ON_DOUBLE_SIDED
-		if old,ok:=ctx.static_meshes[entity]; ok {r3d.UnloadMesh(old.mesh); release_occlusion_faces(&old)}
-		ctx.static_meshes[entity]={mesh=mesh,revision=state.revision}
+		if replacing {r3d.UnloadMesh(old.mesh); release_occlusion_faces(&old)}
+		ctx.static_meshes[entity]={mesh=mesh,revision=state.revision,occlusion_excluded=state.occlusion_excluded}
 		ctx.frame_stats.static_uploads += 1
-		ctx.occlusion.dirty=true
+		if !state.occlusion_excluded || (replacing && !old.occlusion_excluded) {ctx.occlusion.dirty=true}
 	}
 }
 

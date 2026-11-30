@@ -48,5 +48,29 @@ distortion_packing_preserves_all_slots_and_simulation_clock :: proc(t: ^testing.
 		testing.expect(t,abs(shape[3]-(v.phase+1.5))<0.00001,"paused simulation time drives every independent phase")
 	}
 	short:=pack_distortion_volumes(volumes[:1],0)
-	testing.expect(t,short[0][2]==[4]f32{} && short[15]==[4][4]f32{},"shrinking the borrowed list clears old effects from the cached shader")
+	testing.expect(t,short[0][2]==[4]f32{} && short[15]==[4][4]f32{},"packing clears unused slots before submitting them to the shader")
+}
+
+@(test)
+distortion_uniform_prefix_terminates_shrinking_volume_lists :: proc(t: ^testing.T) {
+	volumes: [Max_Distortion_Volumes]Distortion_Volume
+	for &v,i in volumes {v={position={f32(i),2,3},radius={1,1,1},strength=0.005}}
+	full:=pack_distortion_volumes(volumes[:],0)
+	testing.expect(t,distortion_uniform_write_count(0)==0,"the empty list needs no writes")
+	for count in 1..=len(volumes) {
+		packed:=pack_distortion_volumes(volumes[:count],0)
+		writes:=distortion_uniform_write_count(count)
+		// Model native uniforms that still contain the previous frame's full list.
+		retained:=full
+		copy(retained[:writes],packed[:writes])
+		visible:=0
+		for i in 0..<len(volumes) {
+			if retained[i/2][(i%2)*2].w<=0 {break}
+			visible+=1
+		}
+		testing.expect(t,visible==count,"stale matrices after the stop marker cannot contribute")
+		testing.expect(t,writes*2>=count && (writes==len(full) || writes*2>count))
+	}
+	testing.expect(t,distortion_uniform_write_count(1)==1 && distortion_uniform_write_count(2)==2)
+	testing.expect(t,distortion_uniform_write_count(Max_Distortion_Volumes)==len(full))
 }

@@ -12,6 +12,7 @@ RigidBody3D :: struct {
 	linear_damping:      f32,
 	angular_damping:     f32,
 	allow_fast_rotation: bool,
+	enable_hit_events:   bool,
 }
 
 Physics3D_Fixed_Delta: f32 : 1.0 / 60.0
@@ -49,6 +50,8 @@ rigid_body_3d_from_json :: proc(data: json.Value) -> (RigidBody3D, bool) {
 	   found {result.angular_damping, ok = read_number(value); if !ok || result.angular_damping < 0 {return {}, false}}
 	if value, found := object["allow_fast_rotation"];
 	   found {result.allow_fast_rotation, ok = value.(json.Boolean); if !ok {return {}, false}}
+	if value, found := object["enable_hit_events"];
+	   found {result.enable_hit_events, ok = value.(json.Boolean); if !ok {return {}, false}}
 	if value, found := object["type"]; found {
 		result.body_type, ok = value.(json.String)
 		if !ok ||
@@ -61,6 +64,7 @@ rigid_body_3d_from_json :: proc(data: json.Value) -> (RigidBody3D, bool) {
 
 physics_3d_update :: proc(world: ^World, dt: f32) {
 	physics_begin_update(&world.physics_3d)
+	clear(&world.physics_3d_hit_event_buffer)
 	if dt <= 0 ||
 	   (len(world.rigid_bodies_3d) == 0 &&
 			   len(world.box_colliders) == 0 &&
@@ -84,6 +88,7 @@ physics_3d_shutdown :: proc(world: ^World) {
 	if world == nil {return}
 	clear(&world.character_controller_states_3d)
 	physics_state_reset(&world.physics_3d)
+	clear(&world.physics_3d_hit_event_buffer)
 	if !b3.IS_NULL(world.box3d_world) && b3.World_IsValid(world.box3d_world) {
 		b3.DestroyWorld(world.box3d_world)
 	}
@@ -180,6 +185,7 @@ physics_3d_body_edited :: proc(world: ^World, entity: Entity, previous, value: R
 	}
 	type_changed := previous.body_type != value.body_type
 	if type_changed {b3.Body_SetType(native, box3d_body_type(value.body_type))}
+	if previous.enable_hit_events != value.enable_hit_events {b3.Body_EnableHitEvents(native,value.enable_hit_events)}
 	if previous.gravity_scale != value.gravity_scale {b3.Body_SetGravityScale(native, value.gravity_scale)}
 	if previous.linear_damping != value.linear_damping {b3.Body_SetLinearDamping(native, value.linear_damping)}
 	if previous.angular_damping != value.angular_damping {b3.Body_SetAngularDamping(native, value.angular_damping)}
@@ -226,6 +232,7 @@ create_box3d_body :: proc(world: ^World, entity: Entity, body: RigidBody3D) {
 	if collider, has_collider := world.sphere_colliders[entity]; has_collider {
 		create_box3d_sphere_shape(world, entity, native, collider, transform)
 	}
+	if body.enable_hit_events {b3.Body_EnableHitEvents(native,true)}
 	world.box3d_bodies[entity] = native
 }
 

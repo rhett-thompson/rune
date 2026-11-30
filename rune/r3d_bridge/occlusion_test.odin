@@ -77,7 +77,7 @@ occlusion_bounded_selection_matches_stable_full_sort_including_equal_area_cutoff
 	}}
 }
 
-occlusion_test_cached_quad :: proc(ctx:^Context,w:^ecs.World,r:^ecs.Component_Registry,z,half:f32,reverse:bool=false) -> ecs.Entity {
+occlusion_test_cached_quad :: proc(ctx:^Context,w:^ecs.World,r:^ecs.Component_Registry,z,half:f32,reverse:bool=false,occlusion:bool=true) -> ecs.Entity {
 	mesh:geometry.Mesh;defer geometry.destroy_mesh(&mesh)
 	for point in ([4][3]f32{{-half,-half,z},{half,-half,z},{half,half,z},{-half,half,z}}) {
 		append(&mesh.vertices,geometry.Vertex{position=point,normal={0,0,(-1 if reverse else 1)},color={255,255,255,255}})
@@ -85,11 +85,53 @@ occlusion_test_cached_quad :: proc(ctx:^Context,w:^ecs.World,r:^ecs.Component_Re
 	if reverse {append(&mesh.indices,0,2,1,0,3,2)}
 	else {append(&mesh.indices,0,1,2,0,2,3)}
 	entity:=ecs.create_entity(w)
-	assert(ecs.add(w,r,entity,ecs.default_transform()) && ecs.set_static_mesh(w,entity,mesh,collidable=false))
+	assert(ecs.add(w,r,entity,ecs.default_transform()) && ecs.set_static_mesh(w,entity,mesh,collidable=false,occlusion=occlusion))
 	identity:=rl.Matrix(1)
-	ctx.static_meshes[entity]={mesh=r3d.Mesh{layerMask=.LAYER_01},revision=w.static_meshes[entity].revision,
-		transform=identity,bounds=static_world_bounds({{-half,-half,z},{half,half,z}},identity),enabled=true,valid=true}
+	local:=rl.BoundingBox{{-half,-half,z},{half,half,z}}
+	state:=w.static_meshes[entity]
+	ctx.static_meshes[entity]={mesh=r3d.Mesh{aabb=local,layerMask=.LAYER_01},revision=state.revision,
+		transform=identity,bounds=static_world_bounds(local,identity),enabled=true,valid=true,occlusion_excluded=state.occlusion_excluded}
 	return entity
+}
+
+@(test)
+static_mesh_occlusion_exclusion_keeps_moving_meshes_out_of_visibility_proofs :: proc(t:^testing.T) {
+	w:=ecs.init(); defer ecs.destroy(&w)
+	r:=ecs.init_registry(); defer ecs.destroy_registry(&r); assert(ecs.register_builtin_components(&r))
+	ctx:=new(Context)
+	ctx.initialized=true
+	ctx.occlusion_enabled=true
+	ctx.static_mesh_generation=w.generation
+	ctx.static_meshes=make(map[ecs.Entity]Static_Mesh_Cache)
+	defer {
+		for _,&cache in ctx.static_meshes {release_occlusion_faces(&cache)}
+		for _,group in ctx.static_groups {delete(group.members)}
+		delete(ctx.static_meshes); delete(ctx.static_groups); delete(ctx.static_nodes); free(ctx)
+	}
+	front:=occlusion_test_cached_quad(ctx,&w,&r,-3,1.2)
+	target:=occlusion_test_cached_quad(ctx,&w,&r,-7,0.25)
+	near:=occlusion_test_cached_quad(ctx,&w,&r,-2,1.5,occlusion=false)
+	far:=occlusion_test_cached_quad(ctx,&w,&r,-7,0.35,occlusion=false)
+	prepare_static_groups(ctx,&w)
+	projection:=rl.MatrixPerspective(60*math.PI/180,1,0.1,100)
+	warm_static_mesh_occlusion(ctx,&w,nil,near)
+	prepare_occlusion_view(ctx,&w,nil,{},projection,nil,1,320,320)
+	testing.expect(t,ctx.static_meshes[target].occluded && !ctx.static_meshes[front].occluded,
+		"the regular blocker hides the regular target and stays visible in front of the excluded mesh")
+	for entity in ([2]ecs.Entity{near,far}) {
+		cache:=ctx.static_meshes[entity]
+		testing.expect(t,w.static_meshes[entity].occlusion_excluded && cache.enabled && cache.valid &&
+			!cache.occlusion_faces_ready && !cache.occlusion_eligible && !cache.occluded,
+			"excluded geometry draws without occlusion warmup, blocker extraction or target testing")
+	}
+	pose:=ecs.Transform{position={0.5,0,0},scale={1,1,1}}
+	assert(ecs.set_transform(&w,near,pose))
+	ctx.frame_stats={}
+	prepare_static_groups(ctx,&w)
+	prepare_occlusion_view(ctx,&w,nil,{},projection,nil,1,320,320)
+	testing.expect(t,ctx.static_meshes[near].pose==pose && ctx.frame_stats.static_bounds_rebuilt==1 &&
+		ctx.frame_stats.occlusion_cache_reused && ctx.static_meshes[target].occluded,
+		"moving excluded geometry updates draw bounds and preserves the current occlusion proof")
 }
 
 @(test)

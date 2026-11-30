@@ -5,6 +5,55 @@ import "rune:ecs"
 import r3d "r3d:r3d"
 import rl "vendor:raylib"
 
+Depth_Prop_Frustum :: struct {
+	value: r3d.Frustum,
+	revision: u64,
+}
+
+Depth_Prop_Bounds :: struct {
+	local: rl.BoundingBox,
+	box: r3d.OrientedBox,
+	frustum_revision: u64, // Zero until bounds and a frustum result are cached.
+	outside: bool,
+}
+
+@(private)
+prepare_depth_prop_frustum :: proc(ctx: ^Context, frustum: ^r3d.Frustum) {
+	if frustum == nil || ctx.filtered_depth_prop_cache_disabled {return}
+	cache := &ctx.depth_prop_frustum
+	// Match native clipping planes, including projection and aspect changes.
+	if cache.revision == 0 || cache.value.planes != frustum.planes {
+		cache.value = frustum^
+		cache.revision += 1
+	}
+}
+
+@(private)
+depth_prop_bounds_outside :: proc(ctx: ^Context, entry: ^Render_Entry, local: rl.BoundingBox, frustum: ^r3d.Frustum) -> bool {
+	stats := &ctx.frame_stats
+	revision := ctx.depth_prop_frustum.revision
+	use_cache := !ctx.filtered_depth_prop_cache_disabled && revision != 0
+	cache := &entry.depth_bounds
+	box: r3d.OrientedBox
+	if use_cache && cache.frustum_revision != 0 && cache.local == local {
+		stats.filtered_depth_prop_bounds_reused += 1
+		if cache.frustum_revision == revision {
+			stats.filtered_depth_prop_frustum_reused += 1
+			return cache.outside
+		}
+		box = cache.box
+	} else {
+		valid: bool
+		box, valid = padded_oriented_box_at_pose(local, entry.pose, &entry.rotation)
+		if !valid {return false}
+		stats.filtered_depth_prop_bounds_built += 1
+	}
+	stats.filtered_depth_prop_frustum_tests += 1
+	outside := !r3d.FrustumIntersectsOrientedBox(frustum, box)
+	if use_cache {cache^ = {local=local, box=box, frustum_revision=revision, outside=outside}}
+	return outside
+}
+
 // Check that the current material and any retained GPU material preserve the
 // mesh's authored positions. This lookup never loads an asset.
 @(private)
@@ -55,7 +104,8 @@ depth_stock_prop_outside_frustum :: proc(ctx: ^Context, world: ^ecs.World, manag
 	if !found || ((mesh.primitive == "plane") != (pass == .Plane_Only)) {return false}
 	native_mesh := depth_stock_mesh(ctx, mesh)
 	if native_mesh == nil || native_mesh.vertexCount <= 0 {return false}
-	if frustum_may_intersect_box_at_pose(frustum, native_mesh.aabb, entry.pose, &entry.rotation) {return false}
+	if !depth_prop_bounds_outside(ctx, entry, native_mesh.aabb, frustum) {return false}
+	// Even on a geometric hit, validate the current material and renderer set.
 	_, static_mesh := world.static_meshes[entity]
 	return !static_mesh && !has_other_depth_renderer(world, entity) &&
 		!ecs.has_component_data(world, entity, "CloudVolume") && material_preserves_mesh_bounds(ctx, manager, mesh.material)

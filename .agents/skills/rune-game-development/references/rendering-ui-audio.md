@@ -118,6 +118,9 @@ then linearizes hardware depth for the effect. It does not rerun lighting or
 color post processing. Its own frustum can reject stock props with bounds that
 remain valid under their materials. Inspect `filtered_depth_props_submitted`
 and `filtered_depth_props_rejected` to distinguish this from a skipped pass.
+Bounds are reused for unchanged poses and stock geometry. Frustum results also
+require matching native clipping planes, with live material and renderer checks
+on every rejection.
 Scene GPU timestamps include this pass and the main view, with possible idle
 gaps during CPU submission; overlay views, game UI and presentation remain
 outside that interval.
@@ -211,6 +214,13 @@ view. Use this from `Scene3D_Settings.scene_overlay` before the world session,
 and call `destroy_render_view_3d` before bridge shutdown. Legacy
 `render.Overlay3D` remains available for raylib and partial-alpha layers.
 See `docs/overlays-3d.md` for profile, coverage and ownership contracts.
+
+For frequently moving render details such as decals, set `occlusion=false`
+when installing a runtime mesh through `ecs.set_static_mesh` or
+`ecs.set_static_mesh_owned`. The mesh skips CPU occlusion and its movement
+preserves cached visibility proofs for the rest of the scene. Pass
+`collidable=false` independently for render-only geometry. See
+`docs/static-geometry.md`.
 
 Toggle distance fog with `PostProcessing.fog.enabled`. Set it to `false` to
 disable distance fog and keep the configured mode and tuning. `true`, `null`,
@@ -538,6 +548,7 @@ its owner must outlive borrowers. Address repeatable `AudioPlayer` components
 by entity and instance name: `rune.play_audio(game, world, entity, "bell")`,
 `stop_audio`, and `preload_audio`. Preloading loads buffered variants and reserves
 voices without playing or randomly choosing a clip. Streams retain one channel.
+Preloaded spatial buffered one-shots apply spatial settings at first playback.
 Buffered players in the same audio system share decoded samples for each path.
 Their playback settings and voices remain independent, and the last owner
 releases the samples. Preloading disabled entities is supported.

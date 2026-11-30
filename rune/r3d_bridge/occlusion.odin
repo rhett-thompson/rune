@@ -114,7 +114,7 @@ warm_static_mesh_occlusion :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Ass
 	if !ctx.initialized || !ctx.occlusion_enabled || ctx.static_optimizations_disabled || ctx.static_mesh_generation!=w.generation {return}
 	if _,found:=ctx.static_meshes[entity]; !found {return}
 	cache:=&ctx.static_meshes[entity]
-	if cache.occlusion_faces_ready {return}
+	if cache.occlusion_excluded || cache.occlusion_faces_ready {return}
 	opaque,_,_:=occlusion_material(ctx,w,manager,entity)
 	if opaque {prepare_occlusion_faces(cache,w,entity)}
 }
@@ -348,6 +348,7 @@ prepare_occlusion_view :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_M
 		(!view_changed && state.last_was_skipped)
 	state.dirty=force_probe || view_changed
 	for e,&cache in ctx.static_meshes {
+		if cache.occlusion_excluded {continue}
 		// A completely offscreen mesh cannot supply an accepted projected face
 		// or a visible occlusion target. Skip its material work and face loading.
 		if !cache.enabled || !cache.valid || !occlusion_bounds_in_frustum(tested_frustum,cache.bounds) {

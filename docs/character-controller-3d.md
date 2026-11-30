@@ -239,6 +239,18 @@ State includes `active`, `grounded`, `ground_normal`, `velocity`, `height`,
 `velocity` is the motor velocity before horizontal collision constraints; actual
 displacement can be smaller when blocked or include additive external motion
 that is deliberately absent from stored motor velocity.
+
+Read `state.dynamic_contacts[:state.dynamic_contact_count]` in `post_physics`,
+or after a focused `ecs.character_controller_3d_step`. The motor replaces this
+snapshot on each step, with up to `ecs.Character_Max_Dynamic_Contacts_3D`
+distinct dynamic rigid-body entities. Each `ecs.Character_Dynamic_Contact_3D`
+contains the entity, a world-space contact point, and positive relative normal
+approach speed in metres per second. A body is reported while the character
+drives into a lateral plane and closes on the body. Supports, static and
+kinematic bodies, and sensors are excluded. Reports work with `push_force=0`.
+Sustained contact can appear on successive steps. Games own any one-time
+response and should check that a reported entity is still alive before using it.
+
 Authored scene JSON contains controller settings. Movement state is runtime-only.
 Use `ecs.set` or `ecs.set_character_controller_3d` for configuration edits.
 JSON, prefab loading, console field edits, and value-only scene reloads use the

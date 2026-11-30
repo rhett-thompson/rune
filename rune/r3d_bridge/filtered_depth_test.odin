@@ -171,25 +171,66 @@ filtered_depth_rejects_only_proven_offscreen_stock_props :: proc(t: ^testing.T) 
 	assert(ecs.add(&w, &r, prop, ecs.default_transform()))
 	assert(ecs.add(&w, &r, prop, ecs.MeshRenderer{primitive="cube", material=material}))
 	frustum := r3d.ComputeFrustum(rl.MatrixPerspective(60*math.PI/180, 1, 0.1, 100))
+	wide_frustum := r3d.ComputeFrustum(rl.MatrixPerspective(60*math.PI/180, 16, 0.1, 100))
 	prepare_render_cache(ctx, &w)
-	entry := ctx.render_cache.entries[prop]
-	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, &entry, .Non_Plane, &frustum))
-	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, &entry, .Plane_Only, &frustum), "Each rejection belongs to a stock prop's own pass")
-	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, nil, prop, &entry, .Non_Plane, &frustum), "Unknown materials retain their submissions")
+	prepare_depth_prop_frustum(ctx, &frustum)
+	entry := &ctx.render_cache.entries[prop]
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum))
+	testing.expect(t, ctx.frame_stats.filtered_depth_prop_bounds_built == 1 && ctx.frame_stats.filtered_depth_prop_frustum_tests == 1,
+		"The first visit builds the stock bounds and tests the active frustum")
+
+	ctx.frame_stats = {}
+	prepare_render_cache(ctx, &w)
+	prepare_depth_prop_frustum(ctx, &frustum)
+	entry = &ctx.render_cache.entries[prop]
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum))
+	testing.expect(t, ctx.frame_stats.filtered_depth_prop_bounds_built == 0 && ctx.frame_stats.filtered_depth_prop_bounds_reused == 1 &&
+		ctx.frame_stats.filtered_depth_prop_frustum_tests == 0 && ctx.frame_stats.filtered_depth_prop_frustum_reused == 1,
+		"An unchanged view and prop reuse the bounds and culling result across render cache preparation")
+
+	ctx.frame_stats = {}
+	prepare_depth_prop_frustum(ctx, &wide_frustum)
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &wide_frustum),
+		"A wider view can see a prop that the previous frustum rejected")
+	testing.expect(t, ctx.frame_stats.filtered_depth_prop_bounds_built == 0 && ctx.frame_stats.filtered_depth_prop_bounds_reused == 1 &&
+		ctx.frame_stats.filtered_depth_prop_frustum_tests == 1 && ctx.frame_stats.filtered_depth_prop_frustum_reused == 0,
+		"A changed frustum retests the retained bounds")
+	prepare_depth_prop_frustum(ctx, &frustum)
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum))
+
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Plane_Only, &frustum), "Each rejection belongs to a stock prop's own pass")
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, nil, prop, entry, .Non_Plane, &frustum), "Unknown materials retain their submissions")
 	assert(ecs.add(&w, &r, prop, ecs.SphereRenderer{radius=1}))
-	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, &entry, .Non_Plane, &frustum), "A cube's bounds do not cover its sphere renderer")
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum), "A cube's bounds do not cover its sphere renderer")
 	assert(ecs.remove_component(&w, prop, "SphereRenderer"))
 
 	manager.materials[material] = {data={surface_shader="deformed.glsl"}}
-	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, &entry, .Non_Plane, &frustum), "An authored shader can move vertices into view")
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum), "A live shader edit overrides a cached geometric rejection")
 	manager.materials[material] = {data={billboard="disabled"}}
+	shader: r3d.SurfaceShader
+	ctx.r3d_materials[material] = {material={shader=&shader}}
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum), "A retained shader after replacement still prevents rejection")
 	ctx.r3d_materials[material] = {material={billboardMode=.FRONT}}
-	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, &entry, .Non_Plane, &frustum), "A retained billboard can extend past its authored bounds")
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum), "A retained billboard can extend past its authored bounds")
 	delete_key(&ctx.r3d_materials, material)
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum), "Ordinary stock geometry can be culled again when the cached material clears")
+
+	ctx.frame_stats = {}
+	stock_aabb := ctx.cube_no_shadow.aabb
+	ctx.cube_no_shadow.aabb.min[0] = -25
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum),
+		"Replacing local stock bounds can bring a stationary prop into view")
+	testing.expect(t, ctx.frame_stats.filtered_depth_prop_bounds_built == 1 && ctx.frame_stats.filtered_depth_prop_frustum_tests == 1)
+	ctx.cube_no_shadow.aabb = stock_aabb
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum))
 
 	// A long rotated box crosses the side plane even when its center is outside.
+	ctx.frame_stats = {}
 	assert(ecs.set_transform(&w, root, ecs.Transform{position={4, 0, -4}, rotation={0, 40, 0}, scale={8, 1, 1}}))
 	prepare_render_cache(ctx, &w)
-	entry = ctx.render_cache.entries[prop]
-	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, &entry, .Non_Plane, &frustum), "The live composed bounds retain a rotated prop that crosses into view")
+	prepare_depth_prop_frustum(ctx, &frustum)
+	entry = &ctx.render_cache.entries[prop]
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum), "The live composed bounds retain a rotated prop that crosses into view")
+	testing.expect(t, ctx.frame_stats.filtered_depth_prop_bounds_built == 1 && ctx.frame_stats.filtered_depth_prop_frustum_tests == 1,
+		"An ancestor pose change recomputes bounds and retests the unchanged frustum")
 }
