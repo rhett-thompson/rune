@@ -3,6 +3,8 @@
 A two-room demo of [Rune checkpoint saves](../../docs/save-load.md). Save your
 position, health, opened chests, dropped coins, and progress in both rooms.
 
+<img src="../../docs/screenshots/checkpoint-saves.png" alt="Room A with a dropped gold coin beside the player and a HUD showing 90 health and 10 coins" width="720">
+
 ```powershell
 odin run examples/save_load_2d -o:none -linker:msvc -collection:rune=rune
 ```

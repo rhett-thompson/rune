@@ -116,8 +116,8 @@ main :: proc() {
 	assert(ecs.add(&w,&r,camera,ecs.default_transform()))
 	assert(ecs.add(&w,&r,camera,ecs.Camera3D{active=true,target=CAMERA.target,up=CAMERA.up,fovy=CAMERA.fovy}))
 	beam:=box(&w,&r,{0,0,-4},{1.8,1.8,0.2},"beam.material.json")
-	// Low Heaven's beams are render-only CPU meshes. Exercise that submission
-	// path alongside the ordinary primitive wall rather than test only cubes.
+	// Exercise render-only static mesh submission with the foreground beam.
+	// The rear wall covers primitive submission.
 	beam_renderer,_:=ecs.get_mesh_renderer(&w,beam);beam_renderer.primitive="static"
 	assert(ecs.set_mesh_renderer(&w,beam,beam_renderer))
 	voxels:=[1]u8{1};palette:=[2][4]u8{{},{255,255,255,255}}

@@ -2,6 +2,7 @@ package geometry
 
 import "core:testing"
 import "core:math/linalg"
+import "core:slice"
 import "rune:jobs"
 
 // Expand extracted rectangles into unit faces to compare coverage independently
@@ -55,8 +56,87 @@ chunk_extraction_omits_empty_chunks_and_rejects_invalid_input :: proc(t: ^testin
 	fill_box(v,{6,0,0},{8,1,2},1)
 	chunks,ok:=surface_chunks(v,colors[:],{2,2,2}); testing.expect(t,ok && len(chunks)==1 && chunks[0].coordinate==([3]int{3,0,0})); destroy_mesh_chunks(&chunks)
 	_,ok=surface_chunks(v,colors[:],{0,2,2}); testing.expect(t,!ok)
+	_,ok=surface_chunks(v,colors[:],{2,2,1025}); testing.expect(t,!ok)
+	short:=v; short.cells=short.cells[:len(short.cells)-1]
+	_,ok=surface_chunks(short,colors[:],{2,2,2}); testing.expect(t,!ok,"invalid volume lengths are rejected")
+	invalid_spacing:=v; invalid_spacing.spacing=0
+	_,ok=surface_chunks(invalid_spacing,colors[:],{2,2,2}); testing.expect(t,!ok,"invalid voxel spacing is rejected")
 	v.cells[0]=2; _,ok=surface_chunks(v,colors[:],{2,2,2}); testing.expect(t,!ok,"invalid palettes are checked before extraction")
 	v.cells[0]=0; for &cell in v.cells {cell=0}; _,ok=surface_chunks(v,colors[:],{2,2,2}); testing.expect(t,!ok,"fully empty volume matches surface's no-mesh result")
+}
+
+@(test)
+sparse_chunk_extraction_preserves_logical_range_limit :: proc(t:^testing.T) {
+	v:=Volume{size={65,32,32},spacing=1,cells=make([]u8,65*32*32)}
+	defer delete(v.cells)
+	colors:=[2][4]u8{{},{255,255,255,255}}
+	fill_box(v,{64,31,31},v.size,1)
+	chunks,ok:=surface_chunks(v,colors[:],{1,1,1})
+	testing.expect(t,ok && len(chunks)==1,"the limit applies to occupied bounds, regardless of volume size")
+	destroy_mesh_chunks(&chunks)
+	fill_box(v,{0,0,0},{1,1,1},1)
+	chunks,ok=surface_chunks(v,colors[:],{1,1,1})
+	testing.expect(t,!ok && len(chunks)==0,"empty chunks still count toward the occupied logical range limit")
+	destroy_mesh_chunks(&chunks)
+}
+
+// Reproduce extraction using the global occupied bounds for every logical chunk.
+@(private="file")
+globally_bounded_surface_chunks :: proc(volume:Volume,colors:[][4]u8,chunk_size:[3]int) -> [dynamic]Mesh_Chunk {
+	low,high,ok:=surface_bounds(volume,colors)
+	if !ok {return nil}
+	first,last:[3]int
+	for axis in 0..<3 {
+		first[axis]=low[axis]/chunk_size[axis]
+		last[axis]=(high[axis]+chunk_size[axis]-1)/chunk_size[axis]
+	}
+	chunks:[dynamic]Mesh_Chunk
+	for z in first[2]..<last[2] {for y in first[1]..<last[1] {for x in first[0]..<last[0] {
+		coordinate:=[3]int{x,y,z}
+		chunk:=Mesh_Chunk{coordinate=coordinate}
+		start,end:[3]int
+		for axis in 0..<3 {
+			chunk.low[axis]=coordinate[axis]*chunk_size[axis]
+			chunk.high[axis]=min(volume.size[axis],chunk.low[axis]+chunk_size[axis])
+			start[axis]=max(low[axis],chunk.low[axis])
+			end[axis]=min(high[axis],chunk.high[axis])
+		}
+		chunk.mesh=surface_region_unchecked(volume,colors,start,end)
+		if len(chunk.mesh.indices)==0 {destroy_mesh(&chunk.mesh);continue}
+		append(&chunks,chunk)
+	}}}
+	return chunks
+}
+
+@(test)
+sparse_chunk_extraction_matches_global_bounds_exactly :: proc(t:^testing.T) {
+	pool:=jobs.create(3,1)
+	if !testing.expect(t,pool!=nil) {return}
+	defer jobs.destroy(pool)
+	v:=Volume{size={23,13,11},spacing=0.25,origin={-3,1,7},cells=make([]u8,23*13*11)}
+	defer delete(v.cells)
+	colors:=[4][4]u8{{},{80,110,150,255},{190,95,45,255},{220,230,240,255}}
+	fill_box(v,{3,2,2},{7,5,5},1) // Cross chunk seams on all three axes.
+	fill_box(v,{4,2,2},{7,5,5},2) // A material change leaves the shared seam hidden.
+	fill_box(v,{10,7,1},{11,8,2},3) // All sides have air before the logical chunk bounds.
+	fill_box(v,{15,5,2},{21,10,7},1) // Chunk {4,2,1} is solid and has no exposed faces.
+	fill_box(v,{21,12,10},v.size,2) // A clipped edge chunk after many empty chunks.
+	chunk_size:=[3]int{4,3,3}
+	expected:=globally_bounded_surface_chunks(v,colors[:],chunk_size)
+	defer destroy_mesh_chunks(&expected)
+	if !testing.expect(t,len(expected)>=4,"the reference exercises parallel extraction") {return}
+	for worker_pool in ([2]^jobs.Pool{nil,pool}) {
+		actual,ok:=surface_chunks(v,colors[:],chunk_size,worker_pool)
+		defer destroy_mesh_chunks(&actual)
+		if !testing.expect(t,ok && len(actual)==len(expected),"emit exactly the chunks with exposed faces") {continue}
+		for chunk,i in actual {
+			reference:=expected[i]
+			testing.expect(t,chunk.coordinate==reference.coordinate && chunk.low==reference.low && chunk.high==reference.high,
+				"logical bounds and Z/Y/X ordering are preserved")
+			testing.expect(t,slice.equal(chunk.mesh.vertices[:],reference.mesh.vertices[:]),"vertices match in emission order")
+			testing.expect(t,slice.equal(chunk.mesh.indices[:],reference.mesh.indices[:]),"indices match in emission order")
+		}
+	}
 }
 
 @(test)

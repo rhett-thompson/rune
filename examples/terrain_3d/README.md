@@ -13,6 +13,8 @@ seeds, height/slope limits, scale, shadows or draw distance. Custom static model
 can be scattered with `kind:"model"`, `model` and an optional `material` path.
 Details are decorative; terrain collision and the baked navmesh describe the ground.
 
+<img src="../../docs/screenshots/highland-walk.webp" alt="A first-person view of a grassy hillside with scattered pines and rocks" width="720">
+
 From the repository root:
 
 ```powershell

@@ -3,6 +3,8 @@
 Play skeletal clips independently on three instances of a small generated arm
 model, alongside the Strut Walking character on the right.
 
+<img src="../../docs/screenshots/skeletal-animation-3d.webp" alt="Three colored arm models in different poses beside the walking character" width="720">
+
 The scene uses the shared [3D environment prefab](../shared/prefabs/environment_3d.prefab.json)
 for its blue skybox, ground with collision, warm sun with soft shadows, cool
 ambient fill, and SSAO, matching the first-person and third-person examples.

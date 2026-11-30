@@ -4,6 +4,8 @@ A texture-free scene demonstrating filled/outlined shapes, rotation and scaling,
 entity activation, and timed destruction. The purple bar disappears after five
 simulation seconds. The red rectangle starts disabled.
 
+<img src="../../docs/screenshots/shapes-2d.png" alt="A rotated blue rectangle, a filled orange circle, an outlined green ellipse, and a temporary purple bar" width="720">
+
 Open the console with backtick and try:
 
 ```text

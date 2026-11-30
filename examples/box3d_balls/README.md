@@ -2,6 +2,8 @@
 
 Simulate spheres and boxes with Box3D and draw their shapes directly through raylib.
 
+<img src="../../docs/screenshots/box3d-ball-drop.png" alt="Colorful rigid-body spheres fall onto a sloped platform" width="720">
+
 **Controls:** R reloads the scene and resets the bodies.
 
 **Try editing:** [scenes/main.scene.json](scenes/main.scene.json): body and collider settings. [main.odin](main.odin): shape rendering and native body rotation access.

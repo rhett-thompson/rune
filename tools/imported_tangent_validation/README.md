@@ -49,5 +49,4 @@ regression, not general coverage of normal-mapped or skinned assets.
 
 On 2026-11-02, all eight cases and the two focused importer tangent unit tests
 passed on Windows AMD64/MSVC, Odin `84bc3fc`, OpenGL 3.3 and an NVIDIA RTX 3090.
-The rebuilt Low Heaven cabin also rendered its previously black rear wall
-correctly. Linux GPU behavior remains unverified.
+Linux GPU behavior remains unverified.

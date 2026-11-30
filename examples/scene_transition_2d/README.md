@@ -2,6 +2,9 @@
 
 Fade to black, replace the active scene, then fade back in.
 
+<img src="../../docs/screenshots/scene-transition-blue.png" alt="The blue scene with its blue orb before a transition" width="350">
+<img src="../../docs/screenshots/scene-transition-pink.png" alt="The pink scene with its pink orb after the transition" width="350">
+
 **Controls:** Left-click starts a transition.
 
 **Try editing:** [main.odin](main.odin): transition states and Fade_Duration. [scenes/blue.scene.json](scenes/blue.scene.json) and [scenes/pink.scene.json](scenes/pink.scene.json): the two scenes.

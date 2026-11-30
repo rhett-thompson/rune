@@ -4,6 +4,8 @@ A small scene demonstrating a capsule player, a horizontal capsule platform,
 a capsule sensor, and independently offset box/circle colliders. Green outlines
 show collision geometry; white crosses mark entity origins.
 
+<img src="../../docs/screenshots/colliders-2d.png" alt="Green debug outlines around a capsule player, horizontal capsule platform, offset circle, and gold sensor" width="720">
+
 ```powershell
 odin build examples/colliders_2d -o:none -linker:msvc -collection:rune=rune -out:build/colliders_2d.exe
 ./build/colliders_2d.exe

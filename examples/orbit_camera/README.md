@@ -2,6 +2,8 @@
 
 Use a scene OrbitCamera3D component with mapped mouse input.
 
+<img src="../../docs/screenshots/orbit-camera.png" alt="An orbiting camera looks down at a blue cube and gold sphere on a grid" width="720">
+
 **Controls:** The camera orbits automatically; left-drag takes manual control,
 middle-drag pans, and the mouse wheel zooms. Automatic rotation pauses while
 panning. Pan speed scales with the distance from the orbit target.

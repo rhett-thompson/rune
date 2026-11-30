@@ -7,6 +7,10 @@ Choose the active scene camera at runtime.
 The side camera (3) uses orthographic projection with a visible height of six
 world units. The other cameras use the default perspective projection.
 
+| Wide perspective camera | Orthographic side camera |
+| --- | --- |
+| <img src="../../docs/screenshots/camera-switching-wide.webp" alt="A blue cube and gold sphere seen from above on a receding grid" width="360"> | <img src="../../docs/screenshots/camera-switching-side.webp" alt="The same cube and sphere overlap in a side view with parallel grid lines" width="360"> |
+
 **Try editing:** [scenes/main.scene.json](scenes/main.scene.json): camera positions and projections. [main.odin](main.odin): camera selection.
 
 Run from the repository root on Windows:

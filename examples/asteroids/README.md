@@ -6,6 +6,8 @@ asteroids stop moving, drawing, and colliding.
 
 Build an arcade loop with pooled bullets, asteroid spawning, particles, and audio.
 
+<img src="../../docs/screenshots/asteroids.png" alt="A triangular ship fires blue shots among outlined asteroids in the first wave" width="720">
+
 **Controls:** A/D or Left/Right turns; W or Up thrusts; Space fires; R restarts.
 
 **Try editing:** [game.odin](game.odin): gameplay and drawing. [asteroid_spawner.odin](asteroid_spawner.odin): spawning. [components.odin](components.odin) and [scenes/main.scene.json](scenes/main.scene.json): game data.

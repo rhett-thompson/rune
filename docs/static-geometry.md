@@ -32,11 +32,13 @@ path's bends; open paths and gentle sampled curves work best.
 `surface_chunks(volume, colors, chunk_size)` emits independent meshes in
 deterministic Z/Y/X order. Chunk sizes are positive voxel counts, anchored at
 volume index zero. Each `Mesh_Chunk` carries its coordinate and half-open voxel
-bounds; mesh positions retain the volume origin and spacing. Empty chunks are
-omitted. Exposed faces merge within each chunk, with neighbor samples from the
-whole volume. Cuts through solid cells produce no internal faces or overlapping
-caps. Release the owned array and meshes with `destroy_mesh_chunks(&chunks)`.
-The volume is validated once; at most 65,536 logical chunks are accepted.
+bounds; mesh positions retain the volume origin and spacing. Extraction scans
+only the occupied bounds of each chunk and omits chunks without exposed faces.
+Exposed faces merge within each chunk, with neighbor samples from the whole
+volume. Cuts through solid cells produce no internal faces or overlapping caps.
+Release the owned array and meshes with `destroy_mesh_chunks(&chunks)`.
+The full volume is validated once. The rectangular envelope of occupied chunks
+can cover at most 65,536 logical chunks.
 Games choose chunk dimensions, material partitions, metadata, and activation.
 Each result can use the existing static-mesh API independently.
 

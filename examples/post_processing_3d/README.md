@@ -3,6 +3,8 @@
 A small light gallery demonstrating JSON-authored bloom, tone mapping, SSAO,
 color adjustment, and optional depth of field. No external assets are required.
 
+<img src="../../docs/screenshots/post-processing-3d.webp" alt="Glowing colored cubes in a light gallery with bloom and ambient occlusion enabled" width="720">
+
 Build from the repository root:
 
 ```powershell

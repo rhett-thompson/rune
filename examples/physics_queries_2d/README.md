@@ -2,6 +2,8 @@
 
 Read contact events, collect sensor pickups, and visualize ray and circle queries after physics runs.
 
+<img src="../../docs/screenshots/physics-queries-2d.png" alt="A ray and circular overlap query extending from the green player toward gold pickups between blue walls" width="720">
+
 **Controls:** A/D moves. Gold boxes are pickups; blue boxes are walls. The ray points right and the circle marks the overlap query.
 
 **Try editing:** [main.odin](main.odin): control and after_physics. [scenes/main.scene.json](scenes/main.scene.json): sensors and walls. Use the developer console's reload command to restore collected pickups.

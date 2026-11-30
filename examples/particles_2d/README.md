@@ -2,6 +2,8 @@
 
 Compare continuous emitters with a burst triggered from Odin.
 
+<img src="../../docs/screenshots/particles-2d.png" alt="A gold fountain, a column of smoke, and a cyan particle burst" width="720">
+
 **Controls:** Space emits a burst; E toggles the fountain and smoke; C clears live particles; F3 toggles gizmos.
 
 **Try editing:** [scenes/main.scene.json](scenes/main.scene.json): rates, lifetime, velocity, colors, and blending. [assets/soft.png](assets/soft.png): smoke texture. [main.odin](main.odin): burst and toggle controls.

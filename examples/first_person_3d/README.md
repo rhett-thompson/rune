@@ -9,6 +9,9 @@ A reusable `CharacterController3D` motor with first-person look and a movement
 course. Blue ramps test slope following, orange stairs test step-up, purple
 geometry requires crouching, and a green platform moves back and forth. A crate
 can be pushed, and the red ramp is too steep to walk up.
+
+<img src="../../docs/screenshots/first-person-3d.webp" alt="A first-person view of the movement course with a blue ramp, orange stairs, and a purple crawl tunnel" width="720">
+
 A warm directional sun casts soft shadows, with cool ambient fill keeping
 shaded surfaces readable. SSAO adds contact shading around nearby geometry using
 Rune's default settings (16 samples, radius 1, intensity 1). Both controller examples

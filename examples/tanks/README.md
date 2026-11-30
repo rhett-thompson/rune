@@ -2,6 +2,8 @@
 
 Combine custom components, wall ricochets, and an opponent that aims bank shots.
 
+<img src="../../docs/screenshots/tanks.png" alt="Blue and orange tanks aim across walls in a gridded arena" width="720">
+
 **Controls:** W/S drives and A/D turns the left tank; mouse aims and left-click fires. In two-player mode, arrows drive/turn the right tank and Enter fires. P changes mode; R restarts.
 
 **Try editing:** [tanks_game.odin](tanks_game.odin): movement, shots, and opponent logic. [scenes/main.scene.json](scenes/main.scene.json): arena and match settings.

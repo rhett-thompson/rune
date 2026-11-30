@@ -2,6 +2,8 @@
 
 Move an animated knight through a tilemap with collision and camera following.
 
+<img src="../../docs/screenshots/tilemap-2d.png" alt="A pixel-art knight exploring a layered tilemap with trees, borders, and a bounded camera" width="720">
+
 **Controls:** WASD moves the knight.
 
 **Try editing:** [assets/world.tileset.json](assets/world.tileset.json): tile definitions. [scenes/main.scene.json](scenes/main.scene.json): map layers and player settings. [main.odin](main.odin): movement and animation selection.

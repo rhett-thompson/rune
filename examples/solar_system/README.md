@@ -2,6 +2,8 @@
 
 Animate a small solar system with Orbit and Rotator components.
 
+<img src="../../docs/screenshots/solar-system.webp" alt="A yellow sun, a blue Earth, and a small gray moon over a 3D grid" width="720">
+
 **Controls:** No movement controls.
 
 **Try editing:** [scenes/main.scene.json](scenes/main.scene.json): hierarchy, orbit radii, and speeds. [main.odin](main.odin): orbit and rotation updates.

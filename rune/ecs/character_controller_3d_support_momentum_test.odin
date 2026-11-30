@@ -26,7 +26,7 @@ character_support_momentum_test_actor :: proc(w:^World,r:^Component_Registry,pos
 }
 
 @(test)
-character_controller_3d_fast_support_jump_preserves_cabin_relative_position_through_landing :: proc(t:^testing.T) {
+character_controller_3d_fast_support_jump_preserves_support_relative_position_through_landing :: proc(t:^testing.T) {
 	lock_native_physics_test(); defer unlock_native_physics_test()
 	for direction in ([4][3]f32{{1,0,0},{-1,0,0},{0,0,1},{0,0,-1}}) {
 		w:=init(); defer destroy(&w)
@@ -54,7 +54,7 @@ character_controller_3d_fast_support_jump_preserves_cabin_relative_position_thro
 			state,_=get_character_controller_3d_state(&w,actor)
 			platform,_=get_transform(&w,carrier); feet,_=get_transform(&w,actor)
 			offset=feet.position-platform.position-start; offset[1]=0
-			testing.expect(t,character_length_3d(offset)<0.03,"neutral input retains the same cabin-local point during ascent, descent and after landing")
+			testing.expect(t,character_length_3d(offset)<0.03,"neutral input preserves horizontal position relative to the support throughout the jump and landing")
 			if state.grounded {
 				landed=true
 				testing.expect(t,state.support_entity==carrier && character_length_3d(state.velocity)<0.02,"landing converts inherited world momentum back into support-relative ground velocity")
@@ -95,7 +95,7 @@ character_controller_3d_walk_off_retains_support_momentum_when_platform_changes_
 }
 
 @(test)
-character_controller_3d_inherited_support_velocity_still_collides_with_compound_cabin_walls :: proc(t:^testing.T) {
+character_controller_3d_inherited_support_velocity_preserves_collision_with_compound_side_walls :: proc(t:^testing.T) {
 	lock_native_physics_test(); defer unlock_native_physics_test()
 	w:=init(); defer destroy(&w)
 	r:=init_registry(); defer destroy_registry(&r); assert(register_builtin_components(&r))
@@ -111,7 +111,7 @@ character_controller_3d_inherited_support_velocity_still_collides_with_compound_
 		state,_:=get_character_controller_3d_state(&w,actor)
 		platform,_=get_transform(&w,carrier); feet,_=get_transform(&w,actor)
 		local:=feet.position-platform.position
-		testing.expect(t,local[0]<3.5 && abs(local[2]-start_z)<0.03,"airborne movement remains swept against the translating cabin without losing its forward carry")
+		testing.expect(t,local[0]<3.5 && abs(local[2]-start_z)<0.03,"airborne movement stays within the moving enclosure and preserves forward momentum")
 		if !state.grounded {
 			airborne=true
 			if local[0]>3.35 {blocked=true}

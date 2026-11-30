@@ -6,6 +6,8 @@ CharacterController3D. The gold line shows the smoothed route through the curren
 triangle corridor. Agents travel straight across open floor and turn at passage
 corners, with surface crossings retained at ramp seams.
 
+<img src="../../docs/screenshots/navigation-3d.png" alt="A blue capsule follows a gold route across a triangulated course beside a Movement settings panel" width="720">
+
 The agent turns its facing at up to 360°/second, accelerates at 8 units/s², and
 brakes at 6 units/s². Destination braking and corner slowdown are enabled, so it
 slows before sharp turns and settles at the goal. A facing marker and the HUD's

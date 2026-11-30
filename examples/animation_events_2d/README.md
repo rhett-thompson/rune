@@ -5,6 +5,8 @@ the target and roll-strike it. The `impact` marker applies 10 damage and creates
 a sound and particle burst. Run markers trigger footsteps and dust. Change
 playback speed to see the timing stay attached to the animation.
 
+<img src="../../docs/screenshots/animation-events-2d.png" alt="The knight's strike triggers an orange impact burst and reduces the training target to 90 health" width="720">
+
 | Control | Action |
 | --- | --- |
 | A / D | Walk left / right |

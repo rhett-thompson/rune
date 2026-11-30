@@ -3,6 +3,9 @@
 An atmospheric sky driven by a scene DirectionalLight, with an orbit camera and
 a small lookout platform. The sun rotates automatically through a 60-second
 day/night cycle, with a dim full moon rotating opposite it and a blue night fill.
+
+<img src="../../docs/screenshots/skybox-3d.webp" alt="An orange cube and a teal sphere on a lookout platform under an atmospheric sky" width="720">
+
 Left-drag to orbit and TAB to compare atmospheric and gradient
 procedural modes. The atmospheric sky follows the rotating light; the gradient
 mode retains its independently configured sun. Edit the `Skybox` or

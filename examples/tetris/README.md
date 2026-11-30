@@ -5,6 +5,8 @@ so both remain available while simulation is stopped.
 
 Implement board collision, rotation, line clearing, scoring, and a ghost piece with plain Odin state.
 
+<img src="../../docs/screenshots/tetris.png" alt="A falling block, its landing preview, and the next piece beside the playfield" width="540">
+
 **Controls:** Left/Right or A/D moves; Down/S soft-drops; Space hard-drops; Up/X rotates clockwise; Z rotates counterclockwise; P pauses; R restarts.
 
 **Try editing:** [main.odin](main.odin): board rules, timing, and drawing. [scenes/main.scene.json](scenes/main.scene.json): audio entities. The board is maintained in Odin, not as individual scene entities.

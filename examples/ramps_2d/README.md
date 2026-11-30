@@ -9,6 +9,8 @@ The gold diamond is a polygon sensor; an orange ray shows the ground below the
 player. Green gizmos outline the actual collision geometry. No external assets
 are required. Movement and drawing are Odin systems; all collision data is JSON.
 
+<img src="../../docs/screenshots/ramps-2d.png" alt="A capsule character at the base of a course with a slope, a segment bridge, moving platforms, and one-way ledges" width="720">
+
 From the repository root:
 
 ```powershell

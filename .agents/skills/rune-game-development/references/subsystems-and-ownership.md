@@ -82,9 +82,11 @@ engine frame arena or an unsynchronized tracking allocator. Plain slices do not
 retain their allocator; copy worker results on the owner or retain it explicitly.
 
 `geometry.surface_chunks(...,game.worker_pool)` parallelizes at least four
-logical chunks and gathers the exact serial Z/Y/X output. The volume and palette
-stay immutable until return; install the resulting owned meshes afterward on the
-World owner. See `docs/static-geometry.md`. Manually submitted jobs need a stable,
+logical chunks and gathers the exact serial Z/Y/X output. Extraction trims to
+each chunk's occupied bounds while retaining logical chunk metadata and sampling
+neighbors from the full volume. The volume and palette stay immutable until
+return. Install the resulting owned meshes afterward on the World owner. See
+`docs/static-geometry.md`. Manually submitted jobs need a stable,
 uncopied zero-initialized `jobs.Group` and live input/result storage until
 `wait` / `is_complete`; submit the full batch before observing completion and
 reuse only after the prior batch is complete.

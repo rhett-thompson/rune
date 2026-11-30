@@ -1,5 +1,7 @@
 # Rune
 
+<img src="logo-readme.svg" alt="Rune logo" width="360">
+
 Rune is a lightweight, code-first 2D and 3D game engine written in Odin. Projects,
 scenes, prefabs, materials, tilesets, sprite animations, and input mappings are readable JSON files;
 gameplay behavior remains Odin code.
@@ -7,6 +9,16 @@ gameplay behavior remains Odin code.
 Rune uses raylib for its platform layer, 2D rendering, input, and audio; r3d
 provides the advanced 3D rendering path; and Odin's vendor bindings provide
 Box2D and Box3D physics.
+
+## Example screenshots
+
+| 2D and UI | 3D |
+| --- | --- |
+| [Particles 2D](examples/particles_2d/README.md)<br><img src="docs/screenshots/particles-2d.png" alt="A gold fountain, a column of smoke, and a cyan particle burst" width="400"> | [Pocket Planets](examples/planetary_3d/README.md)<br><img src="docs/screenshots/pocket-planets.png" alt="An astronaut on a low-poly planet with launch markers pointing to nearby worlds" width="400"> |
+| [Clay UI](examples/clay_ui/README.md)<br><img src="docs/screenshots/clay-ui.png" alt="A pause menu with a focused Resume button and a master volume slider" width="400"> | [Highland Walk](examples/terrain_3d/README.md)<br><img src="docs/screenshots/highland-walk.webp" alt="A first-person view of a grassy hillside with scattered pines and rocks" width="400"> |
+| [Tetris](examples/tetris/README.md)<br><img src="docs/screenshots/tetris.png" alt="A falling block, its landing preview, and the next piece beside the playfield" width="400"> | [Post Processing 3D](examples/post_processing_3d/README.md)<br><img src="docs/screenshots/post-processing-3d.webp" alt="Glowing colored cubes in a light gallery with bloom and ambient occlusion enabled" width="400"> |
+
+[Browse all examples](examples/README.md).
 
 ## License
 
@@ -1666,6 +1678,8 @@ responsiveness per second; zero snaps immediately. Bounds account for the
 camera offset, zoom, and viewport size so the view never exposes space beyond
 the configured level rectangle. Camera children move with the view, which is
 useful for scene-authored HUD text.
+
+<img src="docs/screenshots/tilemap-2d.png" alt="A pixel-art knight exploring a layered tilemap with trees, borders, and a bounded camera" width="720">
 
 Run the example with:
 

@@ -11,6 +11,10 @@ their positions with stable network IDs. The guest sends input to the host and
 updates its own ECS entities from the host's snapshots. The relay only forwards
 messages; it does not simulate the game.
 
+| Host view | Guest view |
+| --- | --- |
+| <img src="../../docs/screenshots/relay-arena-host.png" alt="Both players connected over UDP with the blue host outlined as the local player" width="360"> | <img src="../../docs/screenshots/relay-arena-guest.png" alt="The same arena from the guest's window with the orange guest outlined as the local player" width="360"> |
+
 ## Build and play
 
 For a complete local test, run `launcher.bat` on Windows or `sh launcher.sh`

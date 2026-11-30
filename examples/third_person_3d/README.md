@@ -13,6 +13,8 @@ shadows, ambient occlusion, and distance fog. Walk up blue ramps, climb orange s
 through the purple tunnel, ride the green moving platform, and push the crate.
 The red ramp is deliberately too steep to climb.
 
+<img src="../../docs/screenshots/third-person-3d.webp" alt="A third-person view of the player near a guide and the red wireframe hazard zone" width="720">
+
 **Health and zones:** The player starts with 100 health. The red wire sphere
 deals 25 damage on entry and again while you remain inside, with 0.75 seconds of
 protection after each hit. Step out to stop taking damage. At zero health, movement

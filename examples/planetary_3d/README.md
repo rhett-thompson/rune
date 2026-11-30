@@ -4,6 +4,8 @@ A third-person planetary platforming example: four sculpted icosahedrons float
 in space, each with its own radial gravity. Explore every world, including its
 underside, and jump between them through the golden launch markers.
 
+<img src="../../docs/screenshots/pocket-planets.png" alt="An astronaut on a low-poly planet with launch markers pointing to nearby worlds" width="720">
+
 ## Run
 
 From the repository root (no additional collections or downloaded assets):

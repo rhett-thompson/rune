@@ -3,6 +3,8 @@
 A sphere, cube, and flat swatch share a built-in noise material. Switch between
 nine presets, then tweak the surface while it renders.
 
+<img src="../../docs/screenshots/procedural-materials-3d.webp" alt="A sphere, cube, and flat swatch with the same procedural wood grain" width="720">
+
 From the repository root:
 
 ```powershell

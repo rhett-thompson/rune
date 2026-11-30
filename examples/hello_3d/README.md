@@ -2,6 +2,8 @@
 
 Render a basic 3D scene through the R3D bridge and rotate its cube in an update callback.
 
+<img src="../../docs/screenshots/hello-3d.png" alt="A red cube tilted above a perspective grid" width="720">
+
 **Controls:** No movement controls.
 
 **Try editing:** [scenes/main.scene.json](scenes/main.scene.json): cube and camera. [main.odin](main.odin): bridge lifetime and rotation speeds.
