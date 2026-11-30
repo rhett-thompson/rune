@@ -14,6 +14,9 @@ main :: proc() {
 	assert(loaded)
 	defer rune.destroy_project(&project)
 	assert(project.window.show_fps == !rune.Player_Build)
+	assert(project.timing_overlays.stopwatch == !rune.Player_Build)
+	assert(project.timing_overlays.fps == !rune.Player_Build)
+	assert(project.timing_overlays.frame_time == !rune.Player_Build)
 	assert(project.hot_reload.enabled == !rune.Player_Build)
 	assert(project.gizmos.enabled == !rune.Player_Build)
 	assert(project.gizmos.navmeshes == !rune.Player_Build)
@@ -50,12 +53,16 @@ main :: proc() {
 		engine.project.window.show_fps = true
 		engine.gizmos.enabled = true
 		engine.gizmos.navmeshes = true
+		engine.debug.stopwatch_visible = true
+		engine.debug.fps_visible = true
+		engine.debug.frametime_visible = true
 		engine.hot_reload_due = true
 		engine.debug.paused = true
 		engine.debug.steps_remaining = 2
 		assert(!rune.hot_reload_poll_due(&engine))
 		assert(!rune.reload_scene_if_changed(&engine, nil, "missing.scene.json"))
 		rune.draw_gizmos(&engine, nil)
+		rune.draw_debug_timing(&engine)
 		rune.update_fps_title(&engine)
 		assert(!rune.is_paused(&engine) && rune.debug_simulation_tick(&engine))
 		assert(engine.delta_time == 1)

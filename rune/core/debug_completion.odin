@@ -19,6 +19,10 @@ debug_argument_completion :: proc(dev: ^console.Console, request: console.Comple
 	switch request.command {
 	case "step":
 		if request.argument_index == 0 {append(candidates, "--fast")}
+	case "stopwatch":
+		if request.argument_index == 0 {append(candidates, "on", "off", "start", "stop", "reset")}
+	case "fps", "frametime":
+		if request.argument_index == 0 {append(candidates, "on", "off")}
 	case "window":
 		if request.argument_index == 0 {append(candidates, "windowed", "borderless", "fullscreen", "hidden", "show")}
 	case "input":

@@ -367,6 +367,24 @@ An invalid selection reports an error without changing the scene. Custom engine
 commands can query `rune.debug_picked_entity(game)` for a handle plus validity flag.
 Do not keep the handle across scene replacement.
 
+Use `stopwatch start` for an elapsed-time readout during gameplay and paused
+inspection. `stopwatch stop` freezes the reading, `stopwatch reset` zeros it,
+and `stopwatch on` or `stopwatch off` controls visibility independently.
+`fps on` and `frametime on` show rendered frame cadence, including frame pacing
+and presentation. Use `fps off` and `frametime off` to hide them. Each bare
+command reports its current state. These commands apply to the current run.
+
+For development startup defaults, configure the top-level `timing_overlays`
+object in `project.json`. The blank project template sets `stopwatch`, `fps`,
+and `frame_time` to `false`, which is also the default for omitted fields.
+Setting `stopwatch` to `true` also starts elapsed timing during engine
+initialization. FPS and frame time appear after their first measurement. Use
+`window.show_fps` for the separate title counter. The enabled readouts stay
+visible when the console closes and appear in captures from either engine-owned
+loop. See `schemas/project.schema.json` for startup settings,
+`docs/runtime-console.md` (Timing overlays) for the command reference, and
+`rune/core/debug_commands.odin` for the handlers.
+
 The console temporarily shows and releases the mouse, then restores the desired
 gameplay cursor mode. After `rune.init`, use `rune.set_cursor_mode(game, .captured)` for first-person
 look, `.hidden` for a hidden free cursor, or `.visible` for a visible free cursor.
@@ -519,7 +537,6 @@ state. See `rune/console/results.odin`,
 `set` changes runtime fields and `reload` discards runtime scene edits. To persist
 an authored edit, change the scene source JSON directly or save it through the
 game's level editor. Scene documents remain the source of truth; Rune loads and
-instantiates them, and scene export stays outside the engine. Entity
-inspection/edits require the scene-owning loop; the low-level callback loop
-supports only the applicable timing, input, logs, profiling, and capture
-operations.
+instantiates them, and scene export stays outside the engine. Entity inspection
+and edits require the scene-owning loop. The low-level callback loop supports
+timing overlays, pause and stepping, input, logs, profiling, and captures.

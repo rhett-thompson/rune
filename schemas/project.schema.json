@@ -72,6 +72,16 @@
       },
       "additionalProperties": false
     },
+    "timing_overlays": {
+      "type": "object",
+      "description": "Startup timing overlays for development builds. Player builds ignore these settings.",
+      "properties": {
+        "stopwatch": { "type": "boolean", "default": false, "description": "Start the stopwatch and show it when the game starts." },
+        "fps": { "type": "boolean", "default": false, "description": "Show the frames-per-second readout when a sample is available." },
+        "frame_time": { "type": "boolean", "default": false, "description": "Show the frame-time readout in milliseconds when a sample is available." }
+      },
+      "additionalProperties": false
+    },
     "hot_reload": {
       "type": "object",
       "properties": {

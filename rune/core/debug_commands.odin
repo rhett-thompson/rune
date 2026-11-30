@@ -6,6 +6,7 @@ import "core:mem"
 import "core:slice"
 import "core:strconv"
 import "core:strings"
+import "core:time"
 import "rune:assets"
 import "rune:console"
 import "rune:ecs"
@@ -30,6 +31,13 @@ Debug_State :: struct {
 	simulation_updates: u64,
 	fixed_steps: u64,
 	fps: f64,
+	frame_ms: f64,
+	fps_visible: bool,
+	frametime_visible: bool,
+	stopwatch_visible: bool,
+	stopwatch_running: bool,
+	stopwatch_started: time.Tick,
+	stopwatch_accumulated: time.Duration,
 	// Owns the console-selected filter; Settings borrows it between frames.
 	navmesh_entity: string,
 	profile_count: int,
@@ -65,6 +73,9 @@ register_debug_commands :: proc(dev: ^console.Console) {
 	console.register(dev, "profile", "Sample CPU/frame timings: profile [--step] [frames, 1..600].", profile_command)
 	console.register(dev, "memory", "Known World/asset backing buffers and texture GPU estimates.", memory_command)
 	console.register(dev, "navmesh", "Show navigation surfaces: navmesh [on [entity-id]|off].", navmesh_command, debug_argument_completion)
+	console.register(dev, "stopwatch", "Control the elapsed-time overlay: stopwatch [on|off|start|stop|reset].", stopwatch_command, debug_argument_completion)
+	console.register(dev, "fps", "Control the frame-rate readout: fps [on|off].", fps_command, debug_argument_completion)
+	console.register(dev, "frametime", "Control the frame-time readout: frametime [on|off].", frametime_command, debug_argument_completion)
 }
 
 quit_command :: proc(dev: ^console.Console, arguments: string) {
@@ -139,6 +150,70 @@ navmesh_command :: proc(dev: ^console.Console, arguments: string) {
 		"on" if engine.gizmos.navmeshes else "off",
 		engine.gizmos.navmesh_entity if engine.gizmos.navmesh_entity != "" else "all entities"))
 	console.set_result(dev, struct {enabled: bool, entity: string}{engine.gizmos.navmeshes, engine.gizmos.navmesh_entity})
+}
+
+@(private)
+debug_stopwatch_elapsed :: proc(state: ^Debug_State, now: time.Tick) -> time.Duration {
+	if !state.stopwatch_running {return state.stopwatch_accumulated}
+	return state.stopwatch_accumulated + time.tick_diff(state.stopwatch_started, now)
+}
+
+@(private)
+stopwatch_command :: proc(dev: ^console.Console, arguments: string) {
+	engine, ok := command_engine(dev)
+	if !ok {return}
+	state := &engine.debug
+	now := time.tick_now()
+	switch arguments {
+	case "":
+	case "on": state.stopwatch_visible = true
+	case "off": state.stopwatch_visible = false
+	case "start":
+		if !state.stopwatch_running {
+			state.stopwatch_started = now
+			state.stopwatch_running = true
+		}
+		state.stopwatch_visible = true
+	case "stop":
+		state.stopwatch_accumulated = debug_stopwatch_elapsed(state, now)
+		state.stopwatch_running = false
+	case "reset":
+		state.stopwatch_accumulated = 0
+		state.stopwatch_started = now
+	case:
+		console.error(dev, "Usage: stopwatch [on|off|start|stop|reset].")
+		return
+	}
+	console.set_result(dev, struct {enabled, running: bool, elapsed_seconds: f64}{
+		state.stopwatch_visible, state.stopwatch_running, time.duration_seconds(debug_stopwatch_elapsed(state, now)),
+	})
+}
+
+@(private)
+debug_readout_visibility :: proc(dev: ^console.Console, command, arguments: string, visible: ^bool) -> bool {
+	switch arguments {
+	case "":
+	case "on": visible^ = true
+	case "off": visible^ = false
+	case:
+		console.error(dev, fmt.tprintf("Usage: %s [on|off].", command))
+		return false
+	}
+	return true
+}
+
+@(private)
+fps_command :: proc(dev: ^console.Console, arguments: string) {
+	engine, ok := command_engine(dev)
+	if !ok || !debug_readout_visibility(dev, "fps", arguments, &engine.debug.fps_visible) {return}
+	console.set_result(dev, struct {enabled: bool, fps: f64}{engine.debug.fps_visible, engine.debug.fps})
+}
+
+@(private)
+frametime_command :: proc(dev: ^console.Console, arguments: string) {
+	engine, ok := command_engine(dev)
+	if !ok || !debug_readout_visibility(dev, "frametime", arguments, &engine.debug.frametime_visible) {return}
+	console.set_result(dev, struct {enabled: bool, frame_ms: f64}{engine.debug.frametime_visible, engine.debug.frame_ms})
 }
 
 memory_command :: proc(dev: ^console.Console, arguments: string) {

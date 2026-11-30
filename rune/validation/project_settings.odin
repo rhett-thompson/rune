@@ -42,6 +42,16 @@ validate_project_runtime_settings :: proc(report: ^Report, file: string, project
 			add(report, file, "$.physics_3d.worker_count", "must be an integer from 1 through 32")
 		}
 	}
+	timing_overlays, timing_overlays_ok := object_field(report, file, "$", project, "timing_overlays", false)
+	if timing_overlays_ok {
+		fields := []string{"stopwatch", "fps", "frame_time"}
+		project_setting_keys(report, file, "$.timing_overlays", timing_overlays, fields)
+		for field in fields {
+			if value, found := timing_overlays[field]; found {
+				if _, ok := value.(json.Boolean); !ok {add(report, file, field_path("$.timing_overlays", field), "must be a boolean")}
+			}
+		}
+	}
 
 	render, render_ok := object_field(report, file, "$", project, "render_3d", false)
 	if !render_ok {return}

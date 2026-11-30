@@ -141,9 +141,13 @@ main :: proc() {
 	validate_snapshot_ownership(&registry, paths)
 	validate_navmesh_commands(&registry)
 	validate_argument_completion(&registry)
+	validate_timing_overlay_commands()
 	fmt.println("Debug commands, runtime edits, and deterministic stepping validation passed")
 	for argument in os.args[1:] {
-		if argument == "--runtime" {validate_debug_picking_view(&registry)}
+		if argument == "--runtime" {
+			validate_debug_picking_view(&registry)
+			validate_timing_overlay_views()
+		}
 	}
 }
 

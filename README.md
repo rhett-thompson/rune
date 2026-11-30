@@ -418,11 +418,18 @@ Picking uses active scene cameras and supported 2D/3D geometry; see
 [object picking](docs/runtime-console.md#picking-scene-objects) for bounds and
 custom rendering limits.
 
+Use `stopwatch start` to show and start a stopwatch. Use `fps on` and
+`frametime on` to show live frame cadence. The readouts stay visible when you
+close the console. To enable readouts at startup, set `stopwatch`, `fps`, or
+`frame_time` in the top-level `timing_overlays` object in `project.json`.
+See [timing overlays](docs/runtime-console.md#timing-overlays) for startup
+settings and runtime controls.
+
 `capture` saves the current rendered frame to `build/captures/frame-<timestamp>.png`.
 Use `capture build/captures/example.png` to choose a PNG path. Paths are relative
 to the game's working directory, and parent directories are created as needed.
-The capture includes game UI and gizmos but excludes the developer console and
-picked-object brackets.
+The capture includes game UI, gizmos, and visible timing readouts. Rune draws the
+developer console and picked-object brackets after the capture.
 It runs after drawing completes, so the success message means the PNG was saved.
 Hidden windows reject capture with `data.error: "capture_window_hidden"`.
 Use `window show` and allow any mode transition to settle before capturing.
@@ -828,6 +835,7 @@ a software cap alone does not prevent tearing.
 The window title includes a one-second average FPS counter, for example
 `My Game | 60 FPS`. Set `window.show_fps` to `false` in `project.json` to disable
 it. FPS uses elapsed wall time, including frame limiting and window stalls.
+Use `timing_overlays.fps` to enable the separate in-game readout at startup.
 
 Engine-owned loops reset and reuse a frame scratch arena after each frame.
 Values allocated with `context.temp_allocator` during update/draw callbacks

@@ -6,6 +6,7 @@ import "core:mem"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
+import "core:time"
 import "rune:assets"
 import "rune:audio"
 import "rune:console"
@@ -70,6 +71,12 @@ default_hot_reload_settings :: proc() -> Hot_Reload_Settings {
 	}
 }
 
+Timing_Overlay_Settings :: struct {
+	stopwatch:  bool,
+	fps:        bool,
+	frame_time: bool,
+}
+
 Project :: struct {
 	render_2d:        render.Resolution_Settings,
 	render_3d:        render.Settings_3D,
@@ -81,6 +88,7 @@ Project :: struct {
 	background_color: [4]u8,
 	hot_reload:       Hot_Reload_Settings,
 	gizmos:           gizmos.Settings,
+	timing_overlays:  Timing_Overlay_Settings,
 	input:            string,
 	// Layer names map to project-defined bit positions from 1 through 63.
 	// Default is always engine-defined at bit 0 and does not need an entry.
@@ -356,6 +364,16 @@ init :: proc(project_path: string, defer_window_show: bool = false) -> (Engine, 
 		return {}, false
 	}
 	if !defer_window_show {show_window(&engine)}
+	when !Player_Build {
+		settings := project.timing_overlays
+		engine.debug.fps_visible = settings.fps
+		engine.debug.frametime_visible = settings.frame_time
+		if settings.stopwatch {
+			engine.debug.stopwatch_visible = true
+			engine.debug.stopwatch_running = true
+			engine.debug.stopwatch_started = time.tick_now()
+		}
+	}
 	return engine, true
 }
 
@@ -695,6 +713,7 @@ run_callbacks :: proc(engine: ^Engine, on_update: Update_Proc, on_draw: Draw_Pro
 		engine.debug.sample.game_systems_ms += debug_profile_elapsed_ms(game_draw_started)
 		render.end_canvas(&engine.canvas)
 		flush_asset_diagnostics(engine)
+		draw_debug_timing(engine)
 		engine.console.frame_metadata = debug_frame_metadata(engine)
 		console.finish_frame(&engine.console)
 		draw_debug_selection(engine)
@@ -818,6 +837,7 @@ run_scene_loop :: proc(engine: ^Engine, world: ^ecs.World) {
 		for system in engine.systems {if system.draw_ui != nil {system.draw_ui(engine,world)}}
 		engine.debug.sample.game_systems_ms += debug_profile_elapsed_ms(draw_ui_started)
 		flush_asset_diagnostics(engine)
+		draw_debug_timing(engine)
 		engine.console.frame_metadata = debug_frame_metadata(engine)
 		console.finish_frame(&engine.console)
 		draw_debug_selection(engine)
@@ -969,6 +989,8 @@ begin_frame :: proc(engine: ^Engine) {
 	engine.debug.frame_started = rl.GetTime()
 	engine.debug.sample = {}
 	real_delta := rl.GetFrameTime()
+	// Keep the previous completed frame's elapsed time, including frame pacing.
+	when !Player_Build {engine.debug.frame_ms = f64(real_delta) * 1000}
 	update_gamepad_exit(engine, real_delta)
 	engine.delta_time = real_delta
 	if engine.delta_time > Max_Simulation_Delta {

@@ -2,9 +2,9 @@
 
 These tools are available in development builds, including optimized `--release`
 builds. The player profile (`--player`, or `-define:RUNE_PLAYER=true`) disables
-console UI, command registration/execution, captures, and the local command
-inbox. `--console-dir` cannot enable it. Diagnostic logging remains available
-through `rune.developer_console`; player logs also go to stderr. See
+console UI, command registration/execution, timing overlays, captures, and the
+local command inbox. `--console-dir` cannot enable it. Diagnostic logging remains
+available through `rune.developer_console`; player logs also go to stderr. See
 [game publishing](publishing.md) for startup and build-profile details.
 
 ## In-game console
@@ -73,6 +73,55 @@ after asset hot reload and keep them alive through drawing; `console.set_font`
 with an empty `rl.Font{}` restores Inter. Rune releases its console atlas before
 closing the window. Standalone console users call `console.destroy` before
 `rl.CloseWindow` to release the atlas, command storage, and inbox resources.
+
+### Timing overlays
+
+The stopwatch, FPS, and frame-time readouts are available in development builds
+with either engine-owned loop. They start hidden by default. Enable any
+combination at startup with the optional top-level `timing_overlays` object in
+`project.json`.
+
+```json
+{
+  "timing_overlays": {
+    "stopwatch": true,
+    "fps": true,
+    "frame_time": true
+  }
+}
+```
+
+All three booleans default to `false`. Setting `stopwatch` to `true` shows the
+stopwatch and starts it when the engine initializes. The `fps` and `frame_time`
+readouts appear once their first measurements are available. `window.show_fps`
+controls the separate counter in the window title.
+
+The enabled numeric values stack at the top right, left-aligned in stopwatch,
+FPS, and frame-time order. They use the console font, Inter by default. Close the
+console to see them over the game UI. `capture` includes the visible readouts.
+
+Use these commands in the in-game console or through the local inbox. Changes
+made by commands apply to the current run only.
+
+| Command | Effect |
+| --- | --- |
+| `stopwatch start` | Show the stopwatch and start or resume counting from its current elapsed time. |
+| `stopwatch stop` | Freeze the elapsed time and keep the current visibility setting. |
+| `stopwatch reset` | Set the elapsed time to zero and keep the current running and visibility settings. |
+| `stopwatch on` / `stopwatch off` | Show or hide the stopwatch while preserving its timer state. |
+| `fps on` / `fps off` | Show or hide frames per second. |
+| `frametime on` / `frametime off` | Show or hide frame duration in milliseconds. |
+
+Run `stopwatch`, `fps`, or `frametime` without arguments to read its current
+state. The structured results include `enabled` for visibility, plus `running`
+and `elapsed_seconds` for the stopwatch, `fps` for frame rate, or `frame_ms` for
+frame time.
+
+The stopwatch uses a monotonic clock and keeps counting while the simulation is
+paused. It displays hours, minutes, seconds, and milliseconds. FPS uses the same
+approximately one-second average as `status`. Frame time shows the elapsed
+milliseconds of the most recently completed frame, including presentation and
+frame pacing.
 
 ### Picking scene objects
 
@@ -322,6 +371,8 @@ Available engine commands:
 | `reload` | Reload the active scene from disk, discard runtime scene edits, and invoke scene-reload callbacks. Invalid scene data leaves the current World intact. |
 | `logs [since-sequence]` | Return log entries with sequence/level/message, a `next_sequence` cursor, and a `truncated` flag when older entries were dropped. |
 | `profile [--step] [frames]` | Measure 1–600 rendered frames (default: 120). Return mean/max/p95 milliseconds for frame duration, update, fixed update, render submission, and the engine stages described below. Frame duration includes presentation/wait; these are CPU elapsed timings, not GPU measurements. `--step` requires pause and advances one simulation tick per measured frame, then remains paused. `stepped_frames` is the controlled tick count, or zero for ordinary profiling. |
+| `stopwatch [on\|off\|start\|stop\|reset]` | Control or read the elapsed-time display. See [timing overlays](#timing-overlays). |
+| `fps [on\|off]` / `frametime [on\|off]` | Independently control or read the live frame cadence displays. See [timing overlays](#timing-overlays). |
 | `navmesh [on [entity-id]\|off]` | Show translucent baked 3D surfaces and triangle edges; blocked triangles are red. Optional stable NavMesh3D scene ID filters the display. No arguments reports `{enabled, entity}`; empty entity means all. Independent of F3. Requires an active Camera3D or custom-camera debug drawing. |
 | `capture [path.png]` | Return the saved absolute path, dimensions, frame number, simulation time, fixed-step count, scene, and active cameras. Frame details are under `data.metadata`. Hidden windows fail with `ok: false` and `data.error: "capture_window_hidden"`. |
 
@@ -342,9 +393,10 @@ Example repeatable inspection workflow:
 
 `step` and `profile` finish before another command is dispatched. Increase
 `--timeout-seconds` for long runs, especially at low FPS. Scene inspection, edits,
-and reload require the scene loop; callback loops support timing, pause/step,
-input, logs, profiling, and captures. Keep gameplay changes in update/fixed-update
-callbacks so pausing simulation does not mutate game state through draw callbacks.
+and reload require the scene loop. Callback loops support timing overlays,
+pause/step, input, logs, profiling, and captures. Keep gameplay changes in
+update/fixed-update callbacks so pausing simulation does not mutate game state
+through draw callbacks.
 Runtime edits use the same notifications and cache updates as typed setters.
 Shape or scale edits rebuild the affected native physics body; animator asset,
 clip, or autoplay changes reset playback. To persist an authored edit, change the
@@ -399,7 +451,8 @@ fixture with warmup, repeated trials, and correctness checks.
 - Use a separate inbox directory for each running game. The inbox is disabled
   unless the game is launched with `--console-dir=<directory>`.
 - `capture [path.png]` saves the completed game frame before the developer
-  console and picked-object brackets. Game UI and enabled gizmos are included.
+  console and picked-object brackets. It includes game UI, enabled gizmos,
+  and visible timing readouts.
   Readback happens before presentation. A hidden window is rejected both when
   queuing and when executing the capture, with `ok: false` and
   `data.error: "capture_window_hidden"`; no PNG is written and batch processing

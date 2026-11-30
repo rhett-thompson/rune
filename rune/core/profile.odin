@@ -12,5 +12,6 @@ apply_project_profile :: proc(project: ^Project) {
 		project.window.show_fps = false
 		project.hot_reload = {}
 		project.gizmos = {}
+		project.timing_overlays = {}
 	}
 }

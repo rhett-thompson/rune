@@ -10,5 +10,10 @@
     "fullscreen": false,
     "vsync": true
   },
+  "timing_overlays": {
+    "stopwatch": false,
+    "fps": false,
+    "frame_time": false
+  },
   "background_color": [30, 30, 30, 255]
 }

@@ -53,8 +53,8 @@ set_font :: proc(console: ^Console, font: rl.Font) -> bool {
 	return true
 }
 
-// init() remains headless. The embedded atlas is created on the first open
-// console frame, and is independent of project paths and asset hot reload.
+// init() remains headless. The embedded atlas is created when the console or
+// a timing readout first needs it, independently of project paths and reloads.
 ensure_renderer :: proc(console: ^Console) {
 	if console.renderer.font.baseSize > 0 {return}
 	if !rl.IsWindowReady() {return}
@@ -276,6 +276,30 @@ input_offset :: proc(console: ^Console, available_width: f32) -> f32 {
 view_text :: proc(console: ^Console, text: string, position: rl.Vector2, size: f32, color: rl.Color) {
 	c_text, _ := strings.clone_to_cstring(text, context.temp_allocator)
 	rl.DrawTextEx(console.renderer.font, c_text, position, size, 0, color)
+}
+
+// Draw numeric readouts using the same atlas as the console, including when closed.
+draw_timing_overlay :: proc(console: ^Console, values: []cstring) {
+	when profile.Player_Build {return}
+	if len(values) == 0 {return}
+	screen_width, screen_height := f32(rl.GetScreenWidth()), f32(rl.GetScreenHeight())
+	if screen_width <= 0 || screen_height <= 0 {return}
+	ensure_renderer(console)
+	font := console.renderer.font
+
+	// Reserve a column so changing digits and toggling shorter rows keep their alignment.
+	width := f32(128)
+	for value in values {width = max(width, rl.MeasureTextEx(font, value, Font_Size, 0).x + 1)}
+	height := f32(len(values))*Row_Height
+	margin := min(12, min(screen_width, screen_height)*0.03)
+	scale := min(1, (screen_width - 2*margin)/width, (screen_height - 2*margin)/height)
+	x := screen_width - margin - width*scale
+	size := Font_Size*scale
+	for value, row in values {
+		y := margin + f32(row)*Row_Height*scale
+		rl.DrawTextEx(font, value, {x + scale, y + scale}, size, 0, {0, 0, 0, 210})
+		rl.DrawTextEx(font, value, {x, y}, size, 0, Accent_Color)
+	}
 }
 
 clip :: proc(rect: rl.Rectangle) {

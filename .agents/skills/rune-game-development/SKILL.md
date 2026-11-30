@@ -222,6 +222,14 @@ thinning, see `docs/terrain.md` and the rendering reference.
   completion callbacks. See
   [console inspection](references/project-workflow.md#inspect-gameplay-through-the-console)
   for interactive use and the local command inbox.
+- Use `stopwatch start`, `fps on`, and `frametime on` to show timing readouts
+  during a development run. Use the `timing_overlays` object in `project.json`
+  to enable `stopwatch`, `fps`, or `frame_time` at startup. Generated projects
+  set all three to `false`. The readouts stay visible with the console closed
+  and appear in captures. The stopwatch uses elapsed real time during simulation
+  pauses. See
+  [console inspection](references/project-workflow.md#inspect-gameplay-through-the-console)
+  for startup and runtime controls.
 - Use the console helpers' `--batch-file` for ordered inspection sequences.
   Commands advance one per frame and wait for deferred completion; inspect the
   batch's `complete`, `ok`, and per-entry `data`. Compare deterministic component
