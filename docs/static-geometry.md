@@ -125,11 +125,11 @@ assert(ecs.add(&world, &registry, entity, ecs.MeshRenderer{
 assert(ecs.set_static_mesh(&world, entity, mesh))
 ```
 
-The renderer's `color` is used when no material loads; it does not tint a
-successfully loaded material. Use material `base_color` or mesh vertex colors
-for that. Material edits reuse the installed mesh and collision body. The
-`MeshRenderer` can be serialized, but `primitive: "static"` alone creates no
-surface: the game still installs the runtime mesh after loading the scene.
+By default, the renderer uses `color` when no material loads. Set
+`override_material_color = true` to apply `color` to the material's albedo and
+emission for this mesh. Material edits reuse the installed mesh and collision
+body. Scenes can serialize `MeshRenderer` with `primitive: "static"`. The game
+installs the runtime geometry after loading the scene.
 
 Use `ecs.set_static_mesh_opacity(world, entity, opacity)` for transient fades.
 It accepts finite values from zero to one on installed geometry, multiplies

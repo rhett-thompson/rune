@@ -52,6 +52,7 @@ prepare_prop_sources :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Man
 		if has_mesh {
 			signature=assets.hash_string(signature,mesh.primitive); signature=assets.hash_string(signature,mesh.material)
 			signature=assets.hash_value(signature,mesh.color); signature=assets.hash_value(signature,mesh.shadows)
+			signature=assets.hash_value(signature,mesh.override_material_color)
 		}
 		if has_sphere {
 			signature=assets.hash_string(signature,sphere.material); signature=assets.hash_value(signature,sphere.radius)
@@ -169,7 +170,7 @@ instance_entity :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Manager,
 			mesh=ctx.plane if mesh_renderer.shadows else ctx.plane_no_shadow
 		case: return false
 		}
-		material=material_from_path(ctx,manager,mesh_renderer.material,mesh_renderer.color)
+		material=mesh_renderer_material(ctx,manager,mesh_renderer)
 	}
 	key,eligible:=prop_batch_key(mesh,material,entry,pass,scale)
 	if !eligible {return false}

@@ -78,6 +78,7 @@ occlusion_material :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Manag
 				cull=m.cullMode
 			}
 		}
+		if renderer.override_material_color && renderer.color.a<255 {opaque=false}
 	}
 	// Authored material checks above may replace the fallback classification.
 	// A fading surface can never prove that geometry or lights behind it are hidden.

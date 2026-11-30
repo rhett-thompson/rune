@@ -237,7 +237,12 @@ Draws a built-in cube, horizontal XZ plane, or vertical XY quad facing local +Z 
 | `primitive` | `"cube"`, `"plane"`, `"quad"`, `"static"` | `""` | Built-in geometry, or material/color/shadow settings for installed runtime geometry. |
 | `color` | 4-item array of integer; ≥ 0; ≤ 255 | `[255, 255, 255, 255]` | RGBA color with channels from 0 through 255. |
 | `material` | string; nonempty | `""` | Optional project-relative material asset; omit for no override. |
+| `override_material_color` | boolean | `false` | Use `color` for the albedo and emission color of this mesh. Alpha below 255 enables blending for opaque materials. |
 | `shadows` | boolean | `true` | Enable shadow casting for geometry, or shadows for this light. |
+
+The color override applies to the draw's material copy and preserves its maps
+and emission strength. Materials with a configured transparency mode retain
+their mode and cutoff.
 
 ### SphereRenderer
 

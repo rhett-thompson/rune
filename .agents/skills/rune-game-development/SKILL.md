@@ -162,6 +162,8 @@ thinning, see `docs/terrain.md` and the rendering reference.
   existing renderer caches without changing files. Clone borrowed material data,
   save JSON through the tool, and clear previews when live authoring ends. See
   the rendering reference for ownership and save ordering.
+- Set `MeshRenderer.override_material_color` to use the component's `color`
+  for one mesh's albedo and emission. See the [rendering reference](references/rendering-ui-audio.md#rendering-ownership).
 - Preview sculpt strokes with `ecs.update_terrain_region` before drawing, for
   example in `ui_update` while paused. Commit with `ecs.commit_terrain_region`
   when collision and decorative details should use the edited heights. Game

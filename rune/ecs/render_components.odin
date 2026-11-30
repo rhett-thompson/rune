@@ -39,10 +39,11 @@ Sprite_Animation_State :: struct {
 }
 
 MeshRenderer :: struct {
-	primitive: string,
-	color:     Color,
-	material:  string,
-	shadows:   bool,
+	primitive:               string,
+	color:                   Color,
+	material:                string,
+	shadows:                 bool,
+	override_material_color: bool,
 }
 
 SphereRenderer :: struct {
@@ -160,6 +161,10 @@ mesh_renderer_from_json :: proc(data: json.Value) -> (MeshRenderer, bool) {
 	}
 	if value, found := object["color"];
 	   found && !read_color(value, &result.color) {return {}, false}
+	if value, found := object["override_material_color"]; found {
+		result.override_material_color, ok = value.(json.Boolean)
+		if !ok {return {}, false}
+	}
 	if value, found := object["material"]; found {
 		result.material, ok = value.(json.String)
 		if !ok {return {}, false}

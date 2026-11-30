@@ -141,7 +141,7 @@ submit_static_mesh :: proc(ctx:^Context,world:^ecs.World,manager:^assets.Asset_M
 	material:=r3d.GetDefaultMaterial()
 	mesh:=cache.mesh
 	if renderer,found:=ecs.get_mesh_renderer(world,entity); found && renderer.primitive=="static" {
-		material=material_from_path(ctx,manager,renderer.material,renderer.color)
+		material=mesh_renderer_material(ctx,manager,renderer)
 		mesh.shadowCastMode=.ON_DOUBLE_SIDED if renderer.shadows else .DISABLED
 	}
 	material=static_mesh_opacity_material(material,opacity)

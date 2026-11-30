@@ -490,7 +490,7 @@ draw_entity :: proc(
 	mesh, has_mesh := ecs.get_mesh_renderer(world, entity)
 	if has_mesh && mesh.primitive == "cube" {
 		if pass != .Non_Plane {return}
-		material := material_from_path(ctx, asset_manager, mesh.material, mesh.color)
+		material := mesh_renderer_material(ctx, asset_manager, mesh)
 		cube := ctx.cube if mesh.shadows else ctx.cube_no_shadow
 		ctx.frame_stats.prop_draws+=1
 		if render_matrix!=nil {
@@ -509,7 +509,7 @@ draw_entity :: proc(
 	}
 	if has_mesh && mesh.primitive == "plane" {
 		if pass != .Plane_Only {return}
-		material := material_from_path(ctx, asset_manager, mesh.material, mesh.color)
+		material := mesh_renderer_material(ctx, asset_manager, mesh)
 		plane := ctx.plane if mesh.shadows else ctx.plane_no_shadow
 		ctx.frame_stats.prop_draws+=1
 		if render_matrix!=nil {
@@ -528,7 +528,7 @@ draw_entity :: proc(
 	}
 	if has_mesh && mesh.primitive == "quad" {
 		if pass != .Non_Plane {return}
-		material := material_from_path(ctx, asset_manager, mesh.material, mesh.color)
+		material := mesh_renderer_material(ctx, asset_manager, mesh)
 		quad := ctx.quad if mesh.shadows else ctx.quad_no_shadow
 		ctx.frame_stats.prop_draws+=1
 		if render_matrix!=nil {r3d.DrawMeshPro(quad,material,render_matrix^)}
@@ -800,6 +800,20 @@ apply_model_materials :: proc(
 			model.materials[slot] = material_from_path(ctx, asset_manager, path, renderer.tint)
 		}
 	}
+}
+
+mesh_renderer_material :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, mesh: ecs.MeshRenderer) -> r3d.Material {
+	material := material_from_path(ctx, manager, mesh.material, mesh.color)
+	if mesh.override_material_color {
+		color := to_raylib_color(mesh.color)
+		material.albedo.color = color
+		material.emission.color = color
+		if color.a < 255 && material.transparencyMode == .DISABLED {
+			material.transparencyMode = .ALPHA
+			material.alphaCutoff = 0
+		}
+	}
+	return material
 }
 
 material_from_path :: proc(

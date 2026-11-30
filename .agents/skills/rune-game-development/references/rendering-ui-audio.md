@@ -40,6 +40,12 @@ For relocatable games, pass `game.project_directory` as the bridge's root after
 `rune.init_project()` (or explicit `rune.init`). The bridge has its own root;
 hard-coded example paths do not become portable just because core startup is.
 
+Set `MeshRenderer.override_material_color` to apply the component's `color`
+to the albedo and emission of one cube, plane, quad, or installed static mesh.
+The bridge retains the source material's maps and emission energy. Alpha below
+255 selects alpha blending when the source material has transparency disabled.
+See `docs/components.md#meshrenderer`.
+
 For shader wireframes on imported models, call
 `r3d_bridge.enable_model_barycentric_colors(&bridge, model_path)` before the
 first model load. This reserves RGB vertex colors for triangle coordinates,

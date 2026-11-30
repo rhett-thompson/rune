@@ -685,6 +685,7 @@
         "primitive": { "type": "string", "enum": ["cube", "plane", "quad", "static"], "description": "Unit cube, horizontal XZ plane, vertical XY quad facing local +Z, or runtime geometry installed with ecs.set_static_mesh." },
         "color": { "$ref": "#/$defs/color" },
         "material": { "type": "string", "minLength": 1 },
+        "override_material_color": { "type": "boolean", "default": false, "description": "Use color for this mesh's material albedo and emission. Partial alpha turns on blending for opaque materials." },
         "shadows": { "type": "boolean", "default": true }
       },
       "additionalProperties": false
