@@ -32,6 +32,8 @@ working example for API details. Do not load the entire manual or all examples
 for a small feature. Check installed source signatures before inventing calls.
 For terrain layer mixing, surface queries, and detail filtering or distance
 thinning, see `docs/terrain.md` and the rendering reference.
+For model-wide slot or mesh material defaults, use the sidecar described in
+`docs/components.md` under ModelRenderer and in the rendering reference.
 
 ## Implement through Rune's supported workflow
 
@@ -162,6 +164,9 @@ thinning, see `docs/terrain.md` and the rendering reference.
 - For native 3D rigid-body impacts, opt in with
   `RigidBody3D.enable_hit_events` and consume `ecs.physics_3d_hit_events(world)`
   in `post_physics`. See `docs/physics.md` for thresholds and event ownership.
+- Use `MeshRenderer.color_overlay` or `ModelRenderer.color_overlay` for
+  per-entity color feedback that preserves authored materials and opacity.
+  See [renderer color overlays](references/rendering-ui-audio.md#renderer-color-overlays).
 - Use asset-manager material previews for live material authoring; they update
   existing renderer caches without changing files. Clone borrowed material data,
   save JSON through the tool, and clear previews when live authoring ends. See

@@ -253,11 +253,20 @@ odin build tools/resolution_validation -linker:msvc -collection:rune=rune "-out:
   Camera field of view remains unchanged.
 - `r3d_bridge.set_render_scale(&bridge, 0.75)` requests internal rendering at
   75% of the physical framebuffer dimensions while keeping native window/UI
-  resolution. Accepted scales are 0.5–1.0; the initialized default is 1.0.
+  resolution. Accepted scales are 0.5–2.0. The initialized default is 1.0.
+  For supersampling, use a scale above 1.0. At 2.0, a full-frame draw renders
+  four times as many pixels and R3D averages a 2×2 group into each output pixel.
+  Fractional scales use the same linear downsampling filter. The resolve
+  presents scene depth for subsequent draws, and UI stays at window resolution.
   Dimensions are rounded to pixels and applied on the next scene draw only
-  when they change. Empty/minimized framebuffers retain existing targets.
+  when they change. The bridge reduces both axes together if a GPU texture
+  or viewport limit is reached. Empty/minimized framebuffers retain existing targets.
   Scale has no effect while `match_framebuffer` is false. Reapply the desired
   scale when constructing a new bridge after renderer shutdown.
+- `tools/post_processing_validation --runtime` checks that supersampling
+  recovers subpixel geometry and outputs at the window resolution. The 150%,
+  200%, and odd-dimension cases passed on Windows AMD64 with GLFW, an RTX 5070,
+  and OpenGL 3.3 on 2026-12-01.
 - 2D camera zoom remains game-owned. Resizing normally reveals more world.
   The optional `render_2d` canvas selects a fixed reference resolution; DPI alone
   does not select a policy.

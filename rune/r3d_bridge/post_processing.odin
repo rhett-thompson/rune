@@ -133,6 +133,9 @@ post_processing_environment :: proc(base: r3d.Environment, value: ecs.PostProces
 // free to configure r3d directly. Global r3d state is not a per-camera renderer.
 apply_post_processing :: proc(ctx: ^Context, world: ^ecs.World, camera: ecs.Entity, override: ^ecs.PostProcessing = nil) {
 	value, found := scene_post_processing(world, camera, override)
+	when PRE_TRANSPARENCY_SHADERS_SUPPORTED {
+		set_bloom_full_resolution(found && value.bloom.full_resolution)
+	}
 	if !found {
 		if ctx.post_processing_active {
 			env := r3d.GetEnvironment()

@@ -684,6 +684,7 @@
       "properties": {
         "primitive": { "type": "string", "enum": ["cube", "plane", "quad", "static"], "description": "Unit cube, horizontal XZ plane, vertical XY quad facing local +Z, or runtime geometry installed with ecs.set_static_mesh." },
         "color": { "$ref": "#/$defs/color" },
+        "color_overlay": { "$ref": "#/$defs/color", "default": [0, 0, 0, 0], "description": "Blend RGB into the draw's material colors. The fourth channel sets the strength without changing opacity." },
         "material": { "type": "string", "minLength": 1 },
         "override_material_color": { "type": "boolean", "default": false, "description": "Use color for this mesh's material albedo and emission. Partial alpha turns on blending for opaque materials." },
         "shadows": { "type": "boolean", "default": true }
@@ -706,10 +707,11 @@
       "properties": {
         "model": { "type": "string", "minLength": 1 },
         "tint": { "$ref": "#/$defs/color" },
+        "color_overlay": { "$ref": "#/$defs/color", "default": [0, 0, 0, 0], "description": "Blend RGB into every resolved material slot. The fourth channel sets the strength without changing opacity." },
         "material": { "type": "string", "minLength": 1 },
         "materials": {
           "type": "object",
-          "description": "Material overrides keyed by zero-based raylib material slot index.",
+          "description": "Material overrides keyed by zero-based imported material slot.",
           "patternProperties": {
             "^[0-9]+$": { "type": "string", "minLength": 1 }
           },

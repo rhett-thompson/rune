@@ -271,6 +271,49 @@ that conversion on the graphics owner. Pinned R3D's texture importer already
 starts decode workers before owner-thread uploads; a blocking top-level loader
 does not imply that its internals are serial or globally reentrant.
 
+### Model sidecar slots after Assimp material processing
+
+Sidecar `materials` and `ModelRenderer.materials` keys address the returned
+import slots. Sidecar `meshes` keys address individual imported meshes.
+Inspect `materialCount` and `meshMaterials` after `r3d_bridge.import_model`.
+The pinned R3D importer enables `aiProcess_RemoveRedundantMaterials`; Rune's
+`third_party/r3d-importer/fbx-pivots.patch` retains that setting. The pinned
+Assimp pass discards unused materials, merges matching material hashes, and
+rewrites mesh material indices. Its material hash excludes names. See the
+[R3D baseline flags](https://github.com/Bigfoot71/r3d/blob/86303391c92e32418181a8133848a15ba02f060d/src/r3d_importer.c#L21),
+[Assimp remapping](https://github.com/assimp/assimp/blob/cf7b652190827878a4726709f0998ce170e55ce8/code/PostProcessing/RemoveRedundantMaterials.cpp#L114),
+and [hashing rules](https://github.com/assimp/assimp/blob/cf7b652190827878a4726709f0998ce170e55ce8/code/Material/MaterialSystem.cpp#L526).
+
+On 2026-12-01 at Rune `470045c` with local renderer changes, a hidden
+GLFW/Win32 probe using Odin `84bc3fc`, MSVC, static raylib 6/R3D, OpenGL 3.3,
+and an RTX 5070 imported five GLB meshes with four equivalent named
+materials and one alpha-blended material. It returned two slots and
+`meshMaterials = [0,0,0,0,1]`. Distinct roughness factors produced five
+slots with identity mapping. Rendered pixels confirmed that slot 0 painted
+the first four meshes, that slot 4 was silently ignored, and that updating the
+sidecar to slot 1 painted the fifth on the next draw. This covers the ordinary
+Windows bridge draw and sidecar refresh.
+
+The renderer resolves mesh defaults below explicit component overrides, using
+the original imported slot mapping for component slot overrides. Ordinary,
+animated, and instanced draws use the same resolver. Mesh-specific materials
+use temporary draw arrays while the cached model retains its native arrays.
+`R3D_UnloadModel` frees the native material and mesh-slot arrays even with its
+material-resource unload flag disabled. The publisher follows both binding
+maps in `rune_publish/content.odin`.
+See `docs/components.md`, `rune/assets/model_materials.odin`, and the
+[pinned model unload](https://github.com/Bigfoot71/r3d/blob/86303391c92e32418181a8133848a15ba02f060d/src/r3d_model.c#L139).
+
+On 2026-12-01, `static_mesh_material_validation --runtime` verified distinct
+mesh-default pixels within a merged slot, explicit component precedence,
+sidecar load and deletion, mesh-only edits to warm instanced batches, and
+native arrays through model reload. It passed on the Windows setup above and
+Ubuntu 24.04.2 WSL2 under Xvfb with Mesa 25.2.8 llvmpipe and OpenGL 4.5.
+Windows `model_animation_validation --runtime` also passed with a mesh sidecar
+on the skinned arm fixture. The Linux graphics run used software rendering.
+
+### Import and decoder concurrency
+
 At the pinned Assimp revision, its C interface uses a shared `gLastErrorString`
 for import failures and error retrieval. Independent property stores in Rune's
 FBX patch do not isolate that state. A proposed background import lane must
@@ -450,6 +493,15 @@ The preparation helper validates the exact pin and canonical tracked diff,
 rejecting unrelated tracked or untracked changes. `--check` accepts pristine or
 already prepared input without applying the patch; passing it alone does not
 make pristine input ready for manual builds. Run actual preparation when needed.
+
+## Full-resolution bloom
+
+`third_party/r3d-shadows/bloom-resolution.patch` keeps the existing half-size
+mip chain and reconstructs the finest bloom at scene resolution. The target
+module retains the layout that the bundled core and utility objects read.
+Rebuild the draw and target objects together and use
+`tools/post_processing_validation --runtime` to compare fine halo stability
+and coarse halo width after a resize.
 
 ## Filtered depth and repeated rendered sweeps
 

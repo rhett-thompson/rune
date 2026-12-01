@@ -64,7 +64,7 @@ gameplay progress over authored scenes without rewriting the scene documents.
 
 - [Procedural materials](docs/procedural-materials.md): seamless noise-generated color, bump, and roughness maps with seed, scale, detail, and color controls. Try [Procedural Materials 3D](examples/procedural_material_3d/README.md).
 
-- [Live material authoring](docs/procedural-materials.md): shared material previews without file writes, plus [per-slot model material defaults](docs/components.md#modelrenderer) in hot-reloadable sidecar files.
+- [Live material authoring](docs/procedural-materials.md): shared material previews without file writes, plus [per-slot and per-mesh model material defaults](docs/components.md#modelrenderer) in hot-reloadable sidecar files.
 
 - [Skeletal animation events](docs/model-animation-events.md): reusable JSON marker tracks, reverse playback, silent seeks, and destination-clip events during blends. The skeletal example includes marker-driven sounds and effects.
 
@@ -1562,10 +1562,10 @@ r3d material slots:
 }
 ```
 
-An optional `<model path>.materials.json` sidecar supplies shared per-slot
-defaults for every instance of an imported model. Component-level `material`
+An optional `<model path>.materials.json` sidecar supplies shared defaults by
+imported slot or mesh for every instance of a model. Component-level `material`
 and `materials` settings take priority. Sidecars hot reload along with material
-assets; see [ModelRenderer](docs/components.md#modelrenderer).
+assets. See [ModelRenderer](docs/components.md#modelrenderer).
 
 For live authoring, `assets.set_material_preview` updates all objects using a
 material path without writing its JSON file. Previews remain active until

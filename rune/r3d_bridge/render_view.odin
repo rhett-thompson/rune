@@ -130,6 +130,16 @@ render_view_3d :: proc(view:^Render_View3D,ctx:^Context,dimensions:[2]i32,settin
 	defer r3d.SetEnvironment(&baseline)
 	profile:=settings.post_processing
 	if !profile.enabled {profile=ecs.default_post_processing()}
+	bloom_full_resolution := false
+	when PRE_TRANSPARENCY_SHADERS_SUPPORTED {
+		bloom_full_resolution = get_bloom_full_resolution()
+		set_bloom_full_resolution(profile.bloom.full_resolution)
+	}
+	defer {
+		when PRE_TRANSPARENCY_SHADERS_SUPPORTED {
+			set_bloom_full_resolution(bloom_full_resolution)
+		}
+	}
 	environment:=post_processing_environment(r3d.ENVIRONMENT_BASE,profile)
 	environment.background={color=rl.BLACK,energy=0}
 	environment.ambient={color=settings.ambient_color,energy=settings.ambient_energy}

@@ -90,6 +90,7 @@ validate_runtime :: proc() {
 	validate_render_cache(&ctx,&registry,&manager)
 	validate_instancing(&ctx,&registry,&manager)
 	validate_instanced_shadows(&ctx,&registry,&manager)
+	validate_model_mesh_materials(&ctx,&registry,&manager)
 }
 
 validate_static_shadow_pixels :: proc(ctx:^bridge.Context,registry:^ecs.Component_Registry,manager:^assets.Asset_Manager) {

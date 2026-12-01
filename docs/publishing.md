@@ -340,8 +340,9 @@ Authored resource fields continue to use ordinary filenames.
 
 Traversal follows built-in scene and prefab resource fields, Rune material,
 animation, tileset and terrain descriptors, and glTF/GLB or OBJ/MTL sidecars.
-Existing `<model>.materials.json` bindings and their materials are included with
-their models. MTL textures require plain sidecar paths. The planner reports
+The publisher includes each model's `<model>.materials.json` and follows its
+`materials` and `meshes` bindings to their dependencies. MTL textures require
+plain sidecar paths. The planner reports
 missing references, paths outside the game, filename case mismatches, and
 symbolic-link or Windows reparse-point ancestors in selected paths.
 

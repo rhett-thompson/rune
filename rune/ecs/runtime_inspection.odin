@@ -66,7 +66,7 @@ component_value_json :: proc(component: $T, allocator := context.temp_allocator)
 		when T == SpriteRenderer || T == MeshRenderer || T == SphereRenderer ||
 		     T == ModelRenderer || T == AmbientLight || T == DirectionalLight ||
 		     T == PointLight || T == SpotLight || T == TextRenderer || T == ShapeRenderer2D {
-			color_keys := []string{"color", "tint"}
+			color_keys := []string{"color", "tint", "color_overlay"}
 			for key in color_keys {
 				if color, exists := object[key].(json.Object); exists {
 					channels := make(json.Array, 4, context.temp_allocator)

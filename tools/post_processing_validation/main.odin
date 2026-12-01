@@ -22,7 +22,12 @@ validate_data :: proc(registry: ^ecs.Component_Registry) {
 	assert(ok && defaults == ecs.default_post_processing())
 	partial, valid := ecs.post_processing_from_json(parse(`{"bloom":{"mode":"additive"},"tonemap":{"exposure":2}}`))
 	assert(valid && partial.bloom.intensity == 0.05 && partial.bloom.levels == 0.5 && partial.tonemap.white == 1)
-	assert(partial.bloom.mode == .additive && partial.tonemap.exposure == 2)
+	assert(partial.bloom.mode == .additive && !partial.bloom.full_resolution && partial.tonemap.exposure == 2)
+	full_bloom, full_valid := ecs.post_processing_from_json(parse(`{"bloom":{"mode":"additive","full_resolution":true}}`))
+	assert(full_valid && full_bloom.bloom.full_resolution)
+	full_json, full_serialized := ecs.post_processing_json(full_bloom)
+	full_copy, full_roundtrip := ecs.post_processing_from_json(full_json)
+	assert(full_serialized && full_roundtrip && full_copy == full_bloom)
 	height, height_ok := ecs.post_processing_from_json(parse(`{"height_fog":{"enabled":true,"base_height":-35,"density":0.008,"falloff":0}}`))
 	assert(height_ok && height.height_fog.enabled && height.height_fog.base_height == -35 && height.height_fog.falloff == 0)
 	height_json, height_serialized := ecs.post_processing_json(height)
@@ -42,6 +47,7 @@ validate_data :: proc(registry: ^ecs.Component_Registry) {
 	for bad in ([]string{
 		`{"bloom":{"mode":"ADDITIVE"}}`, `{"bloom":{"mode":2}}`, `{"bloom":{"intensity":-1}}`,
 		`{"bloom":{"levels":1.01}}`, `{"bloom":{"typo":1}}`, `{"ssao":{"sample_count":0}}`,
+		`{"bloom":{"full_resolution":1}}`, `{"bloom":{"full_resolution":"true"}}`, `{"bloom":{"full_resolution":null}}`,
 		`{"ssao":{"sample_count":1.5}}`, `{"ssao":{"sample_count":2147483648}}`,
 		`{"ssao":{"radius":0}}`, `{"ssr":{"max_ray_steps":257}}`, `{"dof":{"focus_scale":0}}`,
 		`{"fog":{"start":5,"end":4}}`, `{"fog":{"color":[256,0,0,255]}}`,
@@ -71,8 +77,9 @@ validate_data :: proc(registry: ^ecs.Component_Registry) {
 	roundtrip, roundtrip_ok := ecs.post_processing_from_json(data)
 	assert(roundtrip_ok && roundtrip == partial, "nested modes must serialize as lowercase strings")
 	assert(ecs.set_runtime_field(&w, registry, e, "PostProcessing", "bloom.intensity", json.Float(0.3)))
+	assert(ecs.set_runtime_field(&w, registry, e, "PostProcessing", "bloom.full_resolution", json.Boolean(true)))
 	current, _ := ecs.get(&w, e, ecs.PostProcessing)
-	assert(current.bloom.intensity == 0.3 && current.bloom.mode == .additive)
+	assert(current.bloom.intensity == 0.3 && current.bloom.mode == .additive && current.bloom.full_resolution)
 	assert(!ecs.set_runtime_field(&w, registry, e, "PostProcessing", "tonemap.white", json.Integer(0)))
 	unchanged, _ := ecs.get(&w, e, ecs.PostProcessing)
 	assert(unchanged == current, "failed writes must preserve the runtime profile")
@@ -426,6 +433,12 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 		if pass==7 {assert(upper.r==0 && middle.r==0 && lower.r==0,"zero-density upper fog must leave no shader chain")}
 	}
 	validate_grain_runtime(&ctx,&w,registry,e)
+	when bridge.PRE_TRANSPARENCY_SHADERS_SUPPORTED {
+		validate_bloom_resolution_runtime(&ctx, &w, registry, e)
+	} else {
+		fmt.println("Full-resolution bloom GPU validation unavailable on this target")
+	}
+	validate_supersampling_runtime(&ctx, registry)
 }
 
 grain_frame :: proc(ctx:^bridge.Context,w:^ecs.World) -> rl.Image {

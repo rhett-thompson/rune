@@ -1,0 +1,333 @@
+diff --git a/src/modules/r3d_target.c b/src/modules/r3d_target.c
+index 236875a..9ecedb4 100644
+--- a/src/modules/r3d_target.c
++++ b/src/modules/r3d_target.c
+@@ -103,12 +103,28 @@ static const target_config_t TARGET_CONFIG[] = {
+     [R3D_TARGET_EXPOSURE_1]  = { FORMAT_RG16F,   0.0f, GL_NEAREST,              GL_NEAREST, 1, {1.0f, R3D_LOG018, 0.0f, 1.0f} },
+     [R3D_TARGET_SCENE_0]     = { FORMAT_RGB16F,  1.0f, GL_LINEAR,               GL_LINEAR,  1, {0} },
+     [R3D_TARGET_SCENE_1]     = { FORMAT_RGB16F,  1.0f, GL_LINEAR,               GL_LINEAR,  1, {0} },
++    [R3D_TARGET_BLOOM_FULL]  = { FORMAT_RGB16F,  1.0f, GL_LINEAR,               GL_LINEAR,  1, {0} },
+ };
+ 
++static GLuint target_texture(r3d_target_t target)
++{
++    return target == R3D_TARGET_BLOOM_FULL ? R3D_MOD_TARGET.bloomFullTexture : R3D_MOD_TARGET.targetTextures[target];
++}
++
++static r3d_target_state_t* target_state(r3d_target_t target)
++{
++    return target == R3D_TARGET_BLOOM_FULL ? &R3D_MOD_TARGET.bloomFullState : &R3D_MOD_TARGET.targetStates[target];
++}
++
++static bool* target_loaded(r3d_target_t target)
++{
++    return target == R3D_TARGET_BLOOM_FULL ? &R3D_MOD_TARGET.bloomFullLoaded : &R3D_MOD_TARGET.targetLoaded[target];
++}
++
+ static void alloc_target_texture(r3d_target_t target)
+ {
+     glActiveTexture(GL_TEXTURE0);
+-    glBindTexture(GL_TEXTURE_2D, R3D_MOD_TARGET.targetTextures[target]);
++    glBindTexture(GL_TEXTURE_2D, target_texture(target));
+ 
+     const target_config_t* config = &TARGET_CONFIG[target];
+     const target_format_t* format = &TARGET_FORMAT[config->format];
+@@ -132,8 +148,8 @@ static void alloc_target_texture(r3d_target_t target)
+ 
+     glBindTexture(GL_TEXTURE_2D, 0);
+ 
+-    R3D_MOD_TARGET.targetStates[target] = (r3d_target_state_t) {0};
+-    R3D_MOD_TARGET.targetLoaded[target] = true;
++    *target_state(target) = (r3d_target_state_t) {0};
++    *target_loaded(target) = true;
+ }
+ 
+ static void alloc_depth_stencil_texture(int resW, int resH)
+@@ -188,12 +204,12 @@ static int get_or_create_fbo(const r3d_target_t* targets, int count, bool depth)
+ 
+     for (int i = 0; i < count; ++i)
+     {
+-        if (!R3D_MOD_TARGET.targetLoaded[targets[i]])
++        if (!*target_loaded(targets[i]))
+         {
+             alloc_target_texture(targets[i]);
+         }
+ 
+-        GLuint texture = R3D_MOD_TARGET.targetTextures[targets[i]];
++        GLuint texture = target_texture(targets[i]);
+         fbo->targetStates[i] = (r3d_target_attachment_state_t) {0};
+         fbo->targets[i] = targets[i];
+ 
+@@ -241,7 +257,8 @@ bool r3d_target_init(int resW, int resH)
+ {
+     memset(&R3D_MOD_TARGET, 0, sizeof(R3D_MOD_TARGET));
+ 
+-    glGenTextures(R3D_TARGET_COUNT, R3D_MOD_TARGET.targetTextures);
++    glGenTextures(R3D_TARGET_BLOOM_FULL, R3D_MOD_TARGET.targetTextures);
++    glGenTextures(1, &R3D_MOD_TARGET.bloomFullTexture);
+     glGenTextures(1, &R3D_MOD_TARGET.depthTexture);
+     alloc_depth_stencil_texture(resW, resH);
+ 
+@@ -257,7 +274,8 @@ bool r3d_target_init(int resW, int resH)
+ 
+ void r3d_target_quit(void)
+ {
+-    glDeleteTextures(R3D_TARGET_COUNT, R3D_MOD_TARGET.targetTextures);
++    glDeleteTextures(R3D_TARGET_BLOOM_FULL, R3D_MOD_TARGET.targetTextures);
++    glDeleteTextures(1, &R3D_MOD_TARGET.bloomFullTexture);
+     glDeleteTextures(1, &R3D_MOD_TARGET.depthTexture);
+ 
+     for (int i = 0; i < R3D_MOD_TARGET.fboCount; i++)
+@@ -287,7 +305,7 @@ void r3d_target_resize(int resW, int resH)
+ 
+     for (int i = 0; i < R3D_TARGET_COUNT; i++)
+     {
+-        if (R3D_MOD_TARGET.targetLoaded[i])
++        if (*target_loaded(i))
+         {
+             alloc_target_texture(i);
+         }
+@@ -450,7 +468,7 @@ void r3d_target_set_write_level(int attachment, int level)
+     {
+         glFramebufferTexture2D(
+             GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + attachment,
+-            GL_TEXTURE_2D, R3D_MOD_TARGET.targetTextures[target], level
++            GL_TEXTURE_2D, target_texture(target), level
+         );
+         state->writeLevel = level;
+     }
+@@ -463,16 +481,16 @@ void r3d_target_set_read_level(r3d_target_t target, int level)
+ 
+ void r3d_target_set_read_levels(r3d_target_t target, int baseLevel, int maxLevel)
+ {
+-    assert(R3D_MOD_TARGET.targetLoaded[target]);
++    assert(*target_loaded(target));
+     assert(baseLevel < r3d_target_get_num_levels(target));
+     assert(maxLevel < r3d_target_get_num_levels(target));
+ 
+-    r3d_target_state_t* state = &R3D_MOD_TARGET.targetStates[target];
++    r3d_target_state_t* state = target_state(target);
+ 
+     if (state->baseLevel != baseLevel || state->maxLevel != maxLevel)
+     {
+         glActiveTexture(GL_TEXTURE0);
+-        glBindTexture(GL_TEXTURE_2D, R3D_MOD_TARGET.targetTextures[target]);
++        glBindTexture(GL_TEXTURE_2D, target_texture(target));
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, baseLevel);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL,  maxLevel);
+         glBindTexture(GL_TEXTURE_2D, 0);
+@@ -499,15 +517,15 @@ bool r3d_target_exists(r3d_target_t target)
+ GLuint r3d_target_get(r3d_target_t target)
+ {
+     assert(target > R3D_TARGET_INVALID && target < R3D_TARGET_COUNT);
+-    assert(R3D_MOD_TARGET.targetLoaded[target]);
+-    return R3D_MOD_TARGET.targetTextures[target];
++    assert(*target_loaded(target));
++    return target_texture(target);
+ }
+ 
+ GLuint r3d_target_get_or_null(r3d_target_t target)
+ {
+     if (target <= R3D_TARGET_INVALID || target >= R3D_TARGET_COUNT) return 0;
+-    if (!R3D_MOD_TARGET.targetLoaded[target]) return 0;
+-    return R3D_MOD_TARGET.targetTextures[target];
++    if (!*target_loaded(target)) return 0;
++    return target_texture(target);
+ }
+ 
+ GLuint r3d_target_get_level(r3d_target_t target, int level)
+@@ -519,7 +537,7 @@ GLuint r3d_target_get_levels(r3d_target_t target, int baseLevel, int maxLevel)
+ {
+     assert(target > R3D_TARGET_INVALID && target < R3D_TARGET_COUNT);
+     r3d_target_set_read_levels(target, baseLevel, maxLevel);
+-    return R3D_MOD_TARGET.targetTextures[target];
++    return target_texture(target);
+ }
+ 
+ GLuint r3d_target_get_all_levels(r3d_target_t target)
+@@ -527,7 +545,7 @@ GLuint r3d_target_get_all_levels(r3d_target_t target)
+     assert(target > R3D_TARGET_INVALID && target < R3D_TARGET_COUNT);
+     int maxLevel = r3d_target_get_num_levels(target) - 1;
+     r3d_target_set_read_levels(target, 0, maxLevel);
+-    return R3D_MOD_TARGET.targetTextures[target];
++    return target_texture(target);
+ }
+ 
+ GLuint r3d_target_get_depth_buffer(void)
+diff --git a/src/modules/r3d_target.h b/src/modules/r3d_target.h
+index a1d5d81..9ebea59 100644
+--- a/src/modules/r3d_target.h
++++ b/src/modules/r3d_target.h
+@@ -51,6 +51,7 @@ typedef enum {
+     R3D_TARGET_EXPOSURE_1,      //< 1x1  - Mip 1 - RG16F
+     R3D_TARGET_SCENE_0,         //< Full - Mip 1 - RGB16F
+     R3D_TARGET_SCENE_1,         //< Full - Mip 1 - RGB16F
++    R3D_TARGET_BLOOM_FULL,      //< Full - Mip 1 - RGB16F; appended to preserve upstream IDs
+     R3D_TARGET_COUNT
+ } r3d_target_t;
+ 
+@@ -178,14 +179,19 @@ extern struct r3d_mod_target {
+     int currentFbo;                                     //< Cache index of currently bound FBO, -1 if none bound. Reset via `r3d_target_invalidate_cache()`
+     int fboCount;                                       //< Number of FBOs created
+ 
+-    r3d_target_state_t targetStates[R3D_TARGET_COUNT];  //< Array of target states
+-    GLuint targetTextures[R3D_TARGET_COUNT];            //< Array of target IDs (textures)
+-    bool targetLoaded[R3D_TARGET_COUNT];                //< Indicates whether the targets have been allocated
++    // Preserve the upstream layout through txlH for bundled objects accessing it.
++    r3d_target_state_t targetStates[R3D_TARGET_BLOOM_FULL];
++    GLuint targetTextures[R3D_TARGET_BLOOM_FULL];
++    bool targetLoaded[R3D_TARGET_BLOOM_FULL];
+ 
+     GLuint depthTexture;        //< Internal HW depth buffer
+     uint32_t resW, resH;        //< Full internal resolution
+     float txlW, txlH;           //< Size of a texel for full resolution
+ 
++    r3d_target_state_t bloomFullState;
++    GLuint bloomFullTexture;
++    bool bloomFullLoaded;
++
+ } R3D_MOD_TARGET;
+ 
+ // ========================================
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+index 80036ae..3109525 100644
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -132,6 +132,7 @@ void Rune_R3D_SetPreTransparencyShaderChain(R3D_ScreenShader** shaders, int coun
+ // Rune's offscreen views use this same deferred/HDR pipeline. Capture before
+ // display conversion; these borrowed textures are copied before the next view.
+ static bool DEPTH_VIEW_ACTIVE;
++static bool BLOOM_FULL_RESOLUTION;
+ static bool DEPTH_VIEW_CAPTURED;
+ static Texture2D DEPTH_VIEW_TEXTURE;
+ static bool LINEAR_VIEW_ACTIVE;
+@@ -201,6 +202,16 @@ bool Rune_R3D_EndLinearViewCapture(Texture2D* color, Texture2D* depth)
+     return LINEAR_VIEW_CAPTURED;
+ }
+ 
++void RuneR3D_SetBloomFullResolution(bool enabled)
++{
++    BLOOM_FULL_RESOLUTION = enabled;
++}
++
++bool RuneR3D_GetBloomFullResolution(void)
++{
++    return BLOOM_FULL_RESOLUTION;
++}
++
+ // Opaque depth shares R3D's submissions, material cutouts and vertex/skinning
+ // shaders, without touching lights, probes, screen chains or exposure history.
+ bool Rune_R3D_BeginDepthCapture(void)
+@@ -469,7 +480,10 @@ void R3D_End(void)
+     case R3D_OUTPUT_SSIL:     visualize_to_screen(ssilSource); break;
+     case R3D_OUTPUT_SSGI:     visualize_to_screen(ssgiSource); break;
+     case R3D_OUTPUT_SSR:      visualize_to_screen(ssrSource); break;
+-    case R3D_OUTPUT_BLOOM:    visualize_to_screen(R3D_TARGET_BLOOM); break;
++    case R3D_OUTPUT_BLOOM:
++        if (R3D.environment.bloom.mode != R3D_BLOOM_DISABLED)
++            visualize_to_screen(BLOOM_FULL_RESOLUTION ? R3D_TARGET_BLOOM_FULL : R3D_TARGET_BLOOM);
++        break;
+     case R3D_OUTPUT_DOF:      visualize_to_screen(R3D_TARGET_DOF_COC); break;
+     }
+ 
+@@ -2701,6 +2715,22 @@ r3d_target_t pass_post_dof(r3d_target_t sceneTarget)
+     return sceneTarget;
+ }
+ 
++static void draw_bloom_upsample(int sourceLevel)
++{
++    if (BLOOM_FULL_RESOLUTION)
++        R3D_SHADER_BIND_SAMPLER(prepare.bloomUp, uTexture, r3d_target_get_level(R3D_TARGET_BLOOM, sourceLevel));
++
++    float texelWidth, texelHeight;
++    r3d_target_get_texel_size(&texelWidth, &texelHeight, R3D_TARGET_BLOOM, sourceLevel);
++    R3D_SHADER_SET_FLOAT(prepare.bloomUp, uSrcLevel, (float)sourceLevel);
++    R3D_SHADER_SET_VEC2(prepare.bloomUp, uFilterRadius, (Vector2) {
++        R3D.environment.bloom.filterRadius * texelWidth,
++        R3D.environment.bloom.filterRadius * texelHeight
++    });
++
++    R3D_RENDER_SCREEN();
++}
++
+ r3d_target_t pass_post_bloom(r3d_target_t sceneTarget)
+ {
+     r3d_target_t sceneSource = r3d_target_swap_scene(sceneTarget);
+@@ -2731,7 +2761,7 @@ r3d_target_t pass_post_bloom(r3d_target_t sceneTarget)
+     if (maxLevel > numLevels) maxLevel = numLevels;
+     else if (maxLevel < 1) maxLevel = 1;
+ 
+-    /* --- Karis average for the first downsampling to half res --- */
++    /* --- Karis average from the original scene --- */
+ 
+     R3D_SHADER_USE(prepare.bloomDown);
+     R3D_SHADER_BIND_SAMPLER(prepare.bloomDown, uTexture, sceneSourceID);
+@@ -2742,6 +2772,15 @@ r3d_target_t pass_post_bloom(r3d_target_t sceneTarget)
+ 
+     R3D_RENDER_SCREEN();
+ 
++    if (BLOOM_FULL_RESOLUTION)
++    {
++        // Evaluate the same prefilter at every scene pixel. Keep the half-size
++        // pyramid as the source of the wide halo.
++        R3D_TARGET_BIND(false, R3D_TARGET_BLOOM_FULL);
++        R3D_RENDER_SCREEN();
++        R3D_TARGET_BIND(false, R3D_TARGET_BLOOM);
++    }
++
+     /* --- Bloom Downsampling --- */
+ 
+     // It's okay to sample the target here
+@@ -2753,6 +2792,11 @@ r3d_target_t pass_post_bloom(r3d_target_t sceneTarget)
+         r3d_target_set_viewport(R3D_TARGET_BLOOM, dstLevel);
+         r3d_target_set_write_level(0, dstLevel);
+ 
++        // A freshly allocated texture exposes only mip zero. Restrict the
++        // sampled mip to the previous level while writing to the next one.
++        if (BLOOM_FULL_RESOLUTION)
++            R3D_SHADER_BIND_SAMPLER(prepare.bloomDown, uTexture, r3d_target_get_level(R3D_TARGET_BLOOM, dstLevel - 1));
++
+         r3d_target_get_texel_size(&txSrcW, &txSrcH, R3D_TARGET_BLOOM, dstLevel - 1);
+         R3D_SHADER_SET_VEC2(prepare.bloomDown, uTexelSize, (Vector2) {txSrcW, txSrcH});
+         R3D_SHADER_SET_INT(prepare.bloomDown, uDstLevel, dstLevel);
+@@ -2769,19 +2813,22 @@ r3d_target_t pass_post_bloom(r3d_target_t sceneTarget)
+ 
+     R3D_SHADER_BIND_SAMPLER(prepare.bloomUp, uTexture, r3d_target_get(R3D_TARGET_BLOOM));
+ 
+-    for (int dstLevel = maxLevel - 2; dstLevel >= 0; dstLevel--)
++    int lastDestinationLevel = BLOOM_FULL_RESOLUTION ? 1 : 0;
++    for (int dstLevel = maxLevel - 2; dstLevel >= lastDestinationLevel; dstLevel--)
+     {
+         r3d_target_set_viewport(R3D_TARGET_BLOOM, dstLevel);
+         r3d_target_set_write_level(0, dstLevel);
+ 
+-        r3d_target_get_texel_size(&txSrcW, &txSrcH, R3D_TARGET_BLOOM, dstLevel + 1);
+-        R3D_SHADER_SET_FLOAT(prepare.bloomUp, uSrcLevel, (float)(dstLevel + 1));
+-        R3D_SHADER_SET_VEC2(prepare.bloomUp, uFilterRadius, (Vector2) {
+-            R3D.environment.bloom.filterRadius * txSrcW,
+-            R3D.environment.bloom.filterRadius * txSrcH
+-        });
++        draw_bloom_upsample(dstLevel + 1);
++    }
+ 
+-        R3D_RENDER_SCREEN();
++    if (BLOOM_FULL_RESOLUTION && maxLevel > 1)
++    {
++        // Reconstruct the coarse halo at full resolution with the same source
++        // mip and filter offsets used by the half-resolution path.
++        R3D_TARGET_BIND(false, R3D_TARGET_BLOOM_FULL);
++        draw_bloom_upsample(1);
++        r3d_target_get_all_levels(R3D_TARGET_BLOOM);
+     }
+ 
+     r3d_driver_disable(GL_BLEND);
+@@ -2792,7 +2839,8 @@ r3d_target_t pass_post_bloom(r3d_target_t sceneTarget)
+     R3D_SHADER_USE(post.bloom);
+ 
+     R3D_SHADER_BIND_SAMPLER(post.bloom, uSceneTex, sceneSourceID);
+-    R3D_SHADER_BIND_SAMPLER(post.bloom, uBloomTex, r3d_target_get_all_levels(R3D_TARGET_BLOOM));
++    r3d_target_t bloomTarget = BLOOM_FULL_RESOLUTION ? R3D_TARGET_BLOOM_FULL : R3D_TARGET_BLOOM;
++    R3D_SHADER_BIND_SAMPLER(post.bloom, uBloomTex, r3d_target_get_all_levels(bloomTarget));
+ 
+     R3D_RENDER_SCREEN();
+ 

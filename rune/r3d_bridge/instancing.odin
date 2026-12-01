@@ -53,6 +53,7 @@ prepare_prop_sources :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Man
 			signature=assets.hash_string(signature,mesh.primitive); signature=assets.hash_string(signature,mesh.material)
 			signature=assets.hash_value(signature,mesh.color); signature=assets.hash_value(signature,mesh.shadows)
 			signature=assets.hash_value(signature,mesh.override_material_color)
+			signature=assets.hash_value(signature,mesh.color_overlay)
 		}
 		if has_sphere {
 			signature=assets.hash_string(signature,sphere.material); signature=assets.hash_value(signature,sphere.radius)
@@ -61,6 +62,7 @@ prepare_prop_sources :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Man
 		if has_model {
 			signature=assets.hash_string(signature,model.model); signature=assets.hash_string(signature,model.material)
 			signature=assets.hash_value(signature,model.tint)
+			signature=assets.hash_value(signature,model.color_overlay)
 			// Overrides are a map: combine per-slot hashes without iteration order.
 			overrides:u64
 			for slot,path in model.materials {overrides~=assets.hash_string(assets.hash_value(u64(14695981039346656037),slot),path)}
@@ -138,7 +140,9 @@ instance_entity :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Manager,
 		if _,animated:=ecs.get_model_animator(w,e); animated {return false}
 		model,loaded:=load_model(ctx,manager,model_renderer.model)
 		if !loaded || model.skeleton.boneCount>0 {return false}
-		apply_model_materials(ctx,manager,&model,model_renderer)
+		material_view:=resolve_model_material_view(ctx,manager,&model,model_renderer,true)
+		defer release_model_material_view(material_view)
+		model=material_view.model
 		// Validate every submesh first: a failed part cannot leave a partially
 		// queued model that is then drawn again by the fallback.
 		for i:i32=0; i<model.meshCount; i+=1 {

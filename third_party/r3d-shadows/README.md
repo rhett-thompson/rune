@@ -1,17 +1,24 @@
-# Stable R3D shadows, local-light clipping, SSAO, and atmospheric composition
+# R3D shadows and post-processing patches
 
-This is an altered build of R3D's native light, shader, and draw modules. The exact
+This is an altered build of R3D's native light, shader, draw, and target modules. The exact
 changes are in [stable-projection.patch](stable-projection.patch),
 [light-scissor.patch](light-scissor.patch),
 [receiver-plane.patch](receiver-plane.patch),
 [ssao-reconstruction.patch](ssao-reconstruction.patch),
 [pre-transparency.patch](pre-transparency.patch),
 [foreground-view.patch](foreground-view.patch),
-[depth-only.patch](depth-only.patch), and
-[ambient-effects.patch](ambient-effects.patch). Rune's bridge loads the included
-objects on Windows AMD64 and Linux AMD64. They replace three members of the
+[depth-only.patch](depth-only.patch),
+[ambient-effects.patch](ambient-effects.patch), and
+[bloom-resolution.patch](bloom-resolution.patch). Rune's bridge loads the included
+objects on Windows AMD64 and Linux AMD64. They replace four members of the
 bundled native archive without modifying the r3d-odin submodule or its bindings.
-Other targets retain the upstream shadow and screen-space sampling behavior.
+Other targets use the upstream renderer.
+
+Full-resolution bloom evaluates the existing highlight prefilter at each scene
+pixel. It retains the half-resolution mip chain and its filter offsets for the
+coarse halo, and reconstructs that halo directly onto the full-resolution bloom
+target. The target is allocated on first use and follows changes to the internal
+render resolution.
 
 Local point/spot lighting uses a screen-space scissor rectangle. Projecting all
 eight influence-box corners is only conservative when the box is entirely in
@@ -117,7 +124,7 @@ The build shares Rune's exact R3D, raylib header, and Zig pins in
 `66315303455641dc4f097630c14d3adb56ba2a48`, and Zig 0.15.2.
 The private core and shader states use the pinned CMake defaults recorded in
 [r3d_config.h](r3d_config.h), including `R3D_MAX_SCREEN_SHADERS=4`. Rebuild and
-revalidate all three objects when upgrading the bundled native library. The build
+revalidate all four objects when upgrading the bundled native library. The build
 applies the patches in the order listed above.
 
 Ordinary Odin builds use the checked-in objects. Rebuilding exports the pinned
@@ -143,6 +150,12 @@ version directives; include fragments such as `include/user/scene.vert` must
 never replace the same-named scene entry point.
 
 ## Validation
+
+On 2026-12-01, `tools/post_processing_validation --runtime` passed on Windows
+AMD64 with GLFW, an RTX 5070, and OpenGL 3.3. Full-resolution bloom eliminated
+the measured halo change after a one-pixel shift of a thin emitter. The outer
+halo reached 39 pixels in both modes, including the first full-resolution
+frame after a resize. The Linux AMD64 objects were cross-compiled.
 
 `tools/light_scissor_validation` calls the actual pinned native rectangle
 function for 30 headless bounds checks. Build it with Rune's compiler guard,

@@ -34,6 +34,7 @@ Post_Anti_Aliasing :: enum {disabled, fxaa, smaa}
 
 Post_Bloom :: struct {
 	mode: Post_Bloom_Mode,
+	full_resolution: bool,
 	levels: f32,
 	intensity: f32,
 	threshold: f32,

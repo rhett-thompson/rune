@@ -4,7 +4,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 cscript //nologo //E:JScript "%~f0" %*
 exit /b %errorlevel%
 */
-// Export and build the pinned native light, shader, and draw modules; never edit a checkout.
+// Export and build the pinned native light, shader, draw, and target modules; never edit a checkout.
 var fs = new ActiveXObject("Scripting.FileSystemObject"), shell = new ActiveXObject("WScript.Shell");
 function fail(message) { throw new Error(message); }
 function read(path) { var f = fs.OpenTextFile(path, 1), text = f.AtEndOfStream ? "" : f.ReadAll(); f.Close(); return text; }
@@ -96,6 +96,10 @@ try {
     run(["git", "-C", source, "apply", "--check", ambientPatch]);
     run(["git", "-C", source, "apply", ambientPatch]);
     run(["git", "-C", source, "apply", "--reverse", "--check", ambientPatch]);
+    var bloomPatch = fs.BuildPath(nativeRoot, "bloom-resolution.patch");
+    run(["git", "-C", source, "apply", "--check", bloomPatch]);
+    run(["git", "-C", source, "apply", bloomPatch]);
+    run(["git", "-C", source, "apply", "--reverse", "--check", bloomPatch]);
     var headerRoot = fs.BuildPath(work, "headers"); mkdir(headerRoot);
     for (var i = 0; i < headers.length; ++i) fs.CopyFile(fs.BuildPath(raylibHeaders, headers[i]), fs.BuildPath(headerRoot, headers[i]), true);
     fs.CopyFile(fs.BuildPath(nativeRoot, "r3d_config.h"), fs.BuildPath(headerRoot, "r3d_config.h"), true);
@@ -105,7 +109,7 @@ try {
     var platforms = target == "all" ? ["windows", "linux"] : [target], outputs = [];
     for (var i = 0; i < platforms.length; ++i) {
         var windows = platforms[i] == "windows";
-        var modules = [{source: "modules/r3d_light.c", output: "shadows"}, {source: "modules/r3d_shader.c", output: "receiver_shader"}, {source: "r3d_draw.c", output: "pre_transparency"}];
+        var modules = [{source: "modules/r3d_light.c", output: "shadows"}, {source: "modules/r3d_shader.c", output: "receiver_shader"}, {source: "r3d_draw.c", output: "pre_transparency"}, {source: "modules/r3d_target.c", output: "target"}];
         for (var m = 0; m < modules.length; ++m) {
             var name = modules[m].output + (windows ? ".obj" : ".o");
             var object = fs.BuildPath(work, name);

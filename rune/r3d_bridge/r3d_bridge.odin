@@ -147,6 +147,7 @@ Context :: struct {
 	// Internal resolution relative to the physical framebuffer; defaults to one.
 	// Used only when match_framebuffer is true. Change through set_render_scale.
 	render_scale: f32,
+	render_limits: [2]i32,
 	root:             string,
 	cube:             r3d.Mesh,
 	cube_no_shadow:   r3d.Mesh,
@@ -193,6 +194,7 @@ init :: proc(root: string, width, height: i32, settings: render.Settings_3D = re
 		terrain_layers = make(map[string]Terrain_Layer_Asset),
 		match_framebuffer = true,
 		render_scale = 1,
+		render_limits = render_target_limits(),
 		terrains = make(map[ecs.Entity]Terrain_Cache),
 		cube             = r3d.GenMeshCube(1, 1, 1),
 		cube_no_shadow   = r3d.GenMeshCube(1, 1, 1),
@@ -283,6 +285,7 @@ shutdown :: proc(ctx: ^Context) {
 	delete(ctx.scene_shadow_settings)
 	delete(ctx.light_properties)
 	destroy_retained_paths(ctx)
+	when PRE_TRANSPARENCY_SHADERS_SUPPORTED {set_bloom_full_resolution(false)}
 	r3d.Close()
 	ctx^ = {}
 }
@@ -318,9 +321,12 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	if !ctx.initialized {return false}
 	pump_material_jobs(ctx)
 	prepare_gpu_timing(ctx)
+	framebuffer := [2]i32{rl.GetRenderWidth(), rl.GetRenderHeight()}
+	supersampled := false
 	if ctx.match_framebuffer {
-		size := scaled_framebuffer_dimensions({rl.GetRenderWidth(), rl.GetRenderHeight()}, ctx.render_scale)
+		size := scaled_framebuffer_dimensions(framebuffer, ctx.render_scale, ctx.render_limits)
 		width, height := size[0], size[1]
+		supersampled = width > framebuffer[0] || height > framebuffer[1]
 		current_width, current_height: i32
 		r3d.GetResolution(&current_width, &current_height)
 		if width > 0 && height > 0 && (width != current_width || height != current_height) {
@@ -336,7 +342,6 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	camera,has_transform:=scene_camera_3d(world,entity,camera_component)
 	if !has_transform {release_skybox(ctx); return false}
 	visible_camera:=camera
-	framebuffer:=[2]i32{rl.GetRenderWidth(),rl.GetRenderHeight()}
 	sampling_camera,viewport,sampling_projection:=scene_sampling_projection(camera,settings.sampling_fovy,framebuffer)
 	camera=sampling_camera
 	// Present the crop continuously between source pixels. Native nearest
@@ -440,7 +445,12 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	if compatibility_overlay_post {r3d.SetScreenShaderChain(.POST,&ctx.scene_overlay_shader,1)}
 	backend_started:=rl.GetTime()
 	update_material_shader_time(ctx, material_settings, backend_started)
+	// For a full-frame 200% draw, the linear resolve averages four samples
+	// per output pixel and presents the scene depth for later 3D draws.
+	downscale_mode := r3d.GetDownscaleMode()
+	if supersampled {r3d.SetDownscaleMode(.LINEAR)}
 	r3d.End()
+	if supersampled {r3d.SetDownscaleMode(downscale_mode)}
 	end_gpu_timing(ctx,gpu_slot)
 	ctx.frame_stats.backend_cpu_ms=(rl.GetTime()-backend_started)*1000
 	if count > 0 {set_pre_transparency_shader_chain(nil,0)}
@@ -558,7 +568,9 @@ draw_entity :: proc(
 		if pass != .Non_Plane {return}
 		loaded_model, loaded := load_model(ctx, asset_manager, model_renderer.model)
 		if !loaded {return}
-		apply_model_materials(ctx, asset_manager, &loaded_model, model_renderer)
+		material_view := resolve_model_material_view(ctx, asset_manager, &loaded_model, model_renderer, true)
+		defer release_model_material_view(material_view)
+		loaded_model = material_view.model
 		ctx.frame_stats.prop_draws+=int(loaded_model.meshCount)
 		if animated, found := ctx.animation_players[entity]; found && animated.ready {
 			if render_matrix!=nil {r3d.DrawAnimatedModelPro(loaded_model,animated.player,render_matrix^)}
@@ -768,13 +780,38 @@ enable_model_shadows :: proc(model: ^r3d.Model) {
 	}
 }
 
+@(private)
+Model_Material_View :: struct {
+	model: r3d.Model,
+	materials: []r3d.Material,
+	mesh_materials: []i32,
+}
+
+@(private)
+release_model_material_view :: proc(view: Model_Material_View) {
+	delete(view.materials)
+	delete(view.mesh_materials)
+}
+
 apply_model_materials :: proc(
 	ctx: ^Context,
 	asset_manager: ^assets.Asset_Manager,
 	model: ^r3d.Model,
 	renderer: ecs.ModelRenderer,
 ) {
-	if model.materialCount <= 0 {return}
+	resolve_model_material_view(ctx,asset_manager,model,renderer,false)
+}
+
+@(private)
+resolve_model_material_view :: proc(
+	ctx: ^Context,
+	asset_manager: ^assets.Asset_Manager,
+	model: ^r3d.Model,
+	renderer: ecs.ModelRenderer,
+	include_mesh_defaults: bool,
+) -> Model_Material_View {
+	view := Model_Material_View{model=model^}
+	if model.materialCount <= 0 {return view}
 	material := r3d.GetDefaultMaterial()
 	material.albedo.color = to_raylib_color(renderer.tint)
 	for index in 0 ..< model.materialCount {
@@ -782,24 +819,71 @@ apply_model_materials :: proc(
 	}
 	// Asset defaults are shared by all model instances, below explicit component
 	// overrides. This routine also resolves the instanced prop submission path.
-	for slot, path in assets.model_material_paths(asset_manager, renderer.model) {
+	defaults := assets.model_material_defaults(asset_manager, renderer.model)
+	for slot, path in defaults.materials {
 		if slot < 0 || slot >= model.materialCount {continue}
 		if _, loaded := assets.material_data(asset_manager, path); loaded {
 			model.materials[slot] = material_from_path(ctx, asset_manager, path, renderer.tint)
 		}
 	}
+	// Per-mesh defaults use a draw view whose arrays belong to Rune. The cached
+	// model keeps its native arrays and original imported slot mapping.
+	if include_mesh_defaults && len(defaults.meshes)>0 && model.meshCount>0 {
+		view.materials = make([]r3d.Material,model.meshCount)
+		view.mesh_materials = make([]i32,model.meshCount)
+		for mesh in 0..<model.meshCount {
+			view.materials[mesh] = model.materials[model.meshMaterials[mesh]]
+			view.mesh_materials[mesh] = mesh
+			if path,found := defaults.meshes[mesh]; found {
+				if _,loaded := assets.material_data(asset_manager,path); loaded {
+					view.materials[mesh] = material_from_path(ctx,asset_manager,path,renderer.tint)
+				}
+			}
+		}
+		view.model.materials = raw_data(view.materials)
+		view.model.meshMaterials = raw_data(view.mesh_materials)
+		view.model.materialCount = model.meshCount
+	}
+	resolved := &view.model
 	if _, loaded := assets.material_data(asset_manager, renderer.material); loaded {
 		r3d_material := material_from_path(ctx, asset_manager, renderer.material, renderer.tint)
-		for index in 0 ..< model.materialCount {
-			model.materials[index] = r3d_material
+		for index in 0 ..< resolved.materialCount {
+			resolved.materials[index] = r3d_material
 		}
 	}
-	for slot, path in renderer.materials {
-		if slot < 0 || slot >= model.materialCount {continue}
+	for slot,path in renderer.materials {
+		if slot<0 || slot>=model.materialCount {continue}
 		if _, loaded := assets.material_data(asset_manager, path); loaded {
-			model.materials[slot] = material_from_path(ctx, asset_manager, path, renderer.tint)
+			override := material_from_path(ctx,asset_manager,path,renderer.tint)
+			if view.mesh_materials==nil {
+				resolved.materials[slot] = override
+			} else {
+				for mesh in 0..<model.meshCount {
+					if model.meshMaterials[mesh]==slot {resolved.materials[mesh] = override}
+				}
+			}
 		}
 	}
+	if renderer.color_overlay.a != 0 {
+		for index in 0 ..< resolved.materialCount {
+			resolved.materials[index] = apply_material_color_overlay(resolved.materials[index], renderer.color_overlay)
+		}
+	}
+	return view
+}
+
+apply_material_color_overlay :: proc(base: r3d.Material, overlay: ecs.Color) -> r3d.Material {
+	if overlay.a == 0 {return base}
+	material := base
+	color := to_raylib_color(overlay)
+	weight := u16(overlay.a)
+	remaining := 255 - weight
+	for channel in 0 ..< 3 {
+		tinted := u16(color[channel]) * weight
+		material.albedo.color[channel] = u8((u16(base.albedo.color[channel]) * remaining + tinted + 127) / 255)
+		material.emission.color[channel] = u8((u16(base.emission.color[channel]) * remaining + tinted + 127) / 255)
+	}
+	return material
 }
 
 mesh_renderer_material :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, mesh: ecs.MeshRenderer) -> r3d.Material {
@@ -813,7 +897,7 @@ mesh_renderer_material :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, me
 			material.alphaCutoff = 0
 		}
 	}
-	return material
+	return apply_material_color_overlay(material, mesh.color_overlay)
 }
 
 material_from_path :: proc(

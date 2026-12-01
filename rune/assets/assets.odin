@@ -1186,7 +1186,10 @@ shutdown :: proc(manager: ^Asset_Manager) {
 	delete(manager.fonts)
 	delete(manager.materials)
 	delete(manager.material_previews)
-	for _, cached in manager.model_materials {destroy_model_material_paths(cached.materials)}
+	for _, cached in manager.model_materials {
+		destroy_model_material_paths(cached.materials)
+		destroy_model_material_paths(cached.meshes)
+	}
 	delete(manager.model_materials)
 	delete(manager.animations)
 	for _, &cached in manager.model_events {destroy_model_events_data(&cached.data)}

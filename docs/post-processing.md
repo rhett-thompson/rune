@@ -43,6 +43,12 @@ Bloom spreads HDR highlights before tone mapping. Emissive materials feed it;
 `threshold` selects bright pixels, `soft_threshold` softens the cutoff, and
 `filter_radius` controls the blur width. Raise `intensity` for a stronger glow.
 
+Set `bloom.full_resolution` to `true` to retain more detail around thin
+emitters. On Windows/Linux AMD64, this uses a full scene-resolution prefilter
+and reconstruction while drawing the same coarse mip chain at the same scales
+and blur offsets. The option costs an additional HDR texture and filtering
+pass. An omitted field defaults to `false`, which uses half-resolution bloom.
+
 `film_grain` adds fine monochrome noise after tone mapping and anti-aliasing:
 
 ```json
@@ -427,7 +433,7 @@ changing their relative bilateral weighting. See the
 | Group | Controls |
 | --- | --- |
 | `anti_aliasing` | `disabled`, `fxaa`, `smaa` |
-| `bloom` | `disabled`, `mix`, `additive`, `screen`; intensity, threshold, soft threshold, levels, filter radius |
+| `bloom` | `disabled`, `mix`, `additive`, `screen`; full resolution, intensity, threshold, soft threshold, levels, filter radius |
 | `tonemap` | `linear`, `reinhard`, `filmic`, `aces`, `agx`; exposure multiplier and white point |
 | `film_grain` | Enable, intensity 0–1, cell size 1–8 rendered pixels, animation speed 0–60 patterns/second |
 | `color` | Brightness, contrast, saturation |

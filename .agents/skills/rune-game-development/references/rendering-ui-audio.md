@@ -40,6 +40,12 @@ For relocatable games, pass `game.project_directory` as the bridge's root after
 `rune.init_project()` (or explicit `rune.init`). The bridge has its own root;
 hard-coded example paths do not become portable just because core startup is.
 
+Use `r3d_bridge.set_render_scale(&bridge, scale)` with framebuffer matching
+to set 3D resolution from 0.5 to 2 times the physical framebuffer dimensions.
+Values above 1 supersample 3D. A full-frame draw at 2 averages four rendered
+samples per output pixel while the window and UI keep their native resolution.
+See `docs/display.md` for sizing and fixed-resolution views.
+
 Set `MeshRenderer.override_material_color` to apply the component's `color`
 to the albedo and emission of one cube, plane, quad, or installed static mesh.
 The bridge retains the source material's maps and emission energy. Alpha below
@@ -232,6 +238,11 @@ Toggle distance fog with `PostProcessing.fog.enabled`. Set it to `false` to
 disable distance fog and keep the configured mode and tuning. `true`, `null`,
 and an omitted `enabled` use the selected mode. In Odin, `Post_Fog.enabled` is
 `Maybe(bool)` and `nil` uses the selected mode. See `docs/post-processing.md`.
+
+Set `PostProcessing.bloom.full_resolution` to `true` on Windows/Linux AMD64
+when thin emitters need finer glow sampling. The extra full-resolution HDR
+layer uses the existing coarse mip chain and blur offsets. See
+`docs/post-processing.md`.
 
 ## Terrain height previews
 
@@ -445,6 +456,16 @@ before presentation; requiring visibility is a supported capture contract, not
 a claim that every hidden framebuffer read fails. See `docs/display.md` and
 `rune/console/capture.odin`.
 
+## Renderer color overlays
+
+Set `color_overlay` on `MeshRenderer` or `ModelRenderer` and write the
+component back with its typed setter. The RGB channels blend into the resolved
+material colors for that draw. The fourth channel controls strength from 0
+(disabled) to 255 (full color). The renderer keeps each material's maps,
+lighting settings, and opacity. Other entities sharing a material are unaffected.
+Set the strength back to zero when temporary feedback expires. See
+`docs/components.md` for the scene JSON field.
+
 ## Live material authoring
 
 For live material authoring, `assets.set_material_preview(manager, path, data)`
@@ -458,14 +479,16 @@ fields, call `refresh_materials`, then clear the preview. See
 `docs/procedural-materials.md` and `rune/assets/material_preview.odin` for
 ownership and authoring limits.
 
-Imported models can share default slot paths through the optional
-`<model path>.materials.json` sidecar (`{"materials":{"0":"materials/body.json"}}`).
-The bridge applies these below explicit `ModelRenderer.material` and
-`ModelRenderer.materials` overrides, including instanced rendering.
-`assets.model_material_paths`/`model_material_path` borrow cached defaults;
-`refresh_materials` watches optional sidecar creation, changes, and removal.
-Invalid replacement JSON retains the previous mapping. Paths inside the sidecar
-are project-relative. See `docs/components.md` (ModelRenderer) and
+Imported models can share material defaults through the optional
+`<model path>.materials.json` sidecar. Use `materials` for imported slot indices
+and `meshes` for individual imported mesh indices. A mesh default overrides its
+slot default. Component `ModelRenderer.material` and imported-slot `materials`
+overrides take priority in ordinary, animated, and instanced rendering.
+`assets.model_material_paths`, `model_material_path`, and
+`model_mesh_material_paths` borrow cached defaults. `refresh_materials` watches
+sidecar creation, changes, and removal. Invalid replacement JSON retains both
+previous maps. Paths inside the sidecar are project-relative. The publisher
+follows both maps. See `docs/components.md` (ModelRenderer) and
 `rune/assets/model_materials.odin`.
 
 The bridge repairs missing/parallel imported tangent frames before caching

@@ -351,15 +351,26 @@ content_scan_document :: proc(scanner: ^Content_Scanner, reference: Content_Refe
 		}
 	case .Animation, .Tileset: return content_field_reference(scanner, author, object, "texture")
 	case .Model_Materials:
-		materials, ok := object["materials"].(json.Object)
-		if !ok {return fmt.aprintf("%s materials: expected an object mapping model slots to material paths", author)}
-		seen_slots := make(map[int]bool)
-		for slot, value in materials {
-			index, index_ok := strconv.parse_int(slot, 10)
-			path, path_ok := value.(json.String)
-			if !index_ok || index < 0 || index > 2147483647 || seen_slots[index] || !path_ok || path == "" {return fmt.aprintf("%s materials.%s: invalid model material binding", author, slot)}
-			seen_slots[index] = true
-			if error := content_reference(scanner, author, fmt.aprintf("materials.%s", slot), path, .Material); error != "" {return error}
+		_, has_materials := object["materials"]
+		_, has_meshes := object["meshes"]
+		if !has_materials && !has_meshes {return fmt.aprintf("%s: expected a materials or meshes object", author)}
+		for field in ([2]string{"materials", "meshes"}) {
+			bindings, present := object[field]
+			if !present {continue}
+			paths, ok := bindings.(json.Object)
+			if !ok {return fmt.aprintf("%s %s: expected an object mapping indices to material paths", author, field)}
+			seen := make(map[int]bool)
+			defer delete(seen)
+			for key, value in paths {
+				index, index_ok := strconv.parse_int(key, 10)
+				path, path_ok := value.(json.String)
+				field_path := fmt.aprintf("%s.%s", field, key)
+				if !index_ok || index < 0 || index > 2147483647 || seen[index] || !path_ok || path == "" {
+					return fmt.aprintf("%s %s: invalid model material binding", author, field_path)
+				}
+				seen[index] = true
+				if error := content_reference(scanner, author, field_path, path, .Material); error != "" {return error}
+			}
 		}
 	case .Terrain:
 		if error := content_field_reference(scanner, author, object, "heightmap"); error != "" {return error}

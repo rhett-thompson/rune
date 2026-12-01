@@ -236,6 +236,7 @@ Draws a built-in cube, horizontal XZ plane, or vertical XY quad facing local +Z 
 | --- | --- | --- | --- |
 | `primitive` | `"cube"`, `"plane"`, `"quad"`, `"static"` | `""` | Built-in geometry, or material/color/shadow settings for installed runtime geometry. |
 | `color` | 4-item array of integer; ≥ 0; ≤ 255 | `[255, 255, 255, 255]` | RGBA color with channels from 0 through 255. |
+| `color_overlay` | 4-item array of integer; ≥ 0; ≤ 255 | `[0, 0, 0, 0]` | Blend RGB into the mesh's material colors. The fourth channel sets blend strength while preserving opacity. |
 | `material` | string; nonempty | `""` | Optional project-relative material asset; omit for no override. |
 | `override_material_color` | boolean | `false` | Use `color` for the albedo and emission color of this mesh. Alpha below 255 enables blending for opaque materials. |
 | `shadows` | boolean | `true` | Enable shadow casting for geometry, or shadows for this light. |
@@ -261,13 +262,31 @@ Draws a sphere with the given local radius, multiplied by transform scale. Optio
 
 Loads a project-relative model asset and renders it through the entity transform. `material` overrides every slot; entries in `materials` override individual zero-based imported material slots. Keys are nonnegative integer strings within the signed 32-bit slot range. The R3D bridge uses neutral tinted materials for slots without an authored material path; it releases imported native materials when loading a model.
 
-An optional adjacent `<model path>.materials.json` file supplies asset-level slot defaults, for example `models/statue.obj.materials.json`:
+An optional adjacent `<model path>.materials.json` file supplies defaults for
+every instance of a model. For example, `models/statue.obj.materials.json` can
+give a shared slot a stone material and give one mesh a bronze material.
 
 ```json
-{"materials":{"0":"materials/statue_stone.json"}}
+{
+  "materials": {"0": "materials/statue_stone.json"},
+  "meshes": {"3": "materials/statue_bronze.json"}
+}
 ```
 
-Material paths in this file are project-relative. The bridge resolves defaults first, then `material`, then individual `materials` entries; explicit component paths take priority. Every model instance can inherit the same defaults, including the instanced prop rendering path. Missing sidecars are allowed and watched for creation by material hot reload. Valid edits and deletion update existing material/instance caches; invalid replacements keep the previous defaults. `assets.model_material_paths` and `model_material_path` return borrowed cached paths, and `assets.refresh_materials` polls these sidecars along with material files.
+Supply either or both maps with project-relative paths. `materials` keys
+address imported material slots, which several meshes can share. `meshes`
+keys address individual zero-based meshes in the imported model. Both maps
+use nonnegative integer string keys within the signed 32-bit range. The
+renderer skips entries beyond the imported table. Recheck mesh indices after
+re-exporting a model whose mesh order may have changed.
+The bridge applies the slot default, then the mesh default, then the
+component's `material` and its individual imported-slot `materials` overrides.
+
+Sidecar creation, updates, and deletion hot reload in ordinary, animated, and
+instanced rendering. Invalid replacements keep the previous defaults.
+`assets.model_material_paths` and `model_material_path` borrow the slot defaults.
+`assets.model_mesh_material_paths` borrows the mesh defaults. Reacquire borrowed
+maps and paths after `assets.refresh_materials`.
 
 [Guide / example](../examples/textured_model_3d/README.md) · [Implementation](../rune/ecs/render_components.odin)
 
@@ -275,8 +294,9 @@ Material paths in this file are project-relative. The bridge resolves defaults f
 | --- | --- | --- | --- |
 | `model` | string; nonempty | Required | Project-relative model asset. |
 | `tint` | 4-item array of integer; ≥ 0; ≤ 255 | `[255, 255, 255, 255]` | RGBA color with channels from 0 through 255. |
+| `color_overlay` | 4-item array of integer; ≥ 0; ≤ 255 | `[0, 0, 0, 0]` | Blend RGB into every resolved material slot. The fourth channel sets blend strength while preserving opacity. |
 | `material` | string; nonempty | `""` | Optional project-relative material asset; omit for no override. |
-| `materials` | object | `{}` | Material overrides keyed by zero-based raylib material slot index. |
+| `materials` | object | `{}` | Material overrides keyed by zero-based imported material slot. |
 
 ### ModelAnimator
 
@@ -467,6 +487,7 @@ A complete r3d 3D effects profile; no `Transform` required. An enabled profile o
 | `anti_aliasing` | `"disabled"`, `"fxaa"`, `"smaa"` | `"fxaa"` | Screen-space anti-aliasing mode. |
 | `bloom` | object | Defaults below | Glow around bright areas. |
 | `bloom.mode` | `"disabled"`, `"mix"`, `"additive"`, `"screen"` | `"disabled"` | Bloom compositing mode. |
+| `bloom.full_resolution` | boolean | `false` | Use full scene resolution for the finest bloom layer on Windows/Linux AMD64. Coarser levels keep their existing sampling scale. |
 | `bloom.levels` | number; ≥ 0; ≤ 1 | `0.5` | Mipmap spread factor; larger values create a wider glow. |
 | `bloom.intensity` | number; ≥ 0 | `0.05` | Bloom strength multiplier. |
 | `bloom.threshold` | number; ≥ 0 | `0` | Minimum brightness that contributes to bloom. |

@@ -32,7 +32,9 @@ memory_stats :: proc(manager: ^Asset_Manager) -> Memory_Stats {
 	result.map_bytes += memory.map_bytes(manager.material_previews)
 	result.map_bytes += memory.map_bytes(manager.material_dependencies) + memory.map_bytes(manager.material_file_versions) + memory.map_bytes(manager.generated_orm_states)
 	result.map_bytes += memory.map_bytes(manager.model_materials)
-	for _, cached in manager.model_materials {result.map_bytes += memory.map_bytes(cached.materials)}
+	for _, cached in manager.model_materials {
+		result.map_bytes += memory.map_bytes(cached.materials) + memory.map_bytes(cached.meshes)
+	}
 	result.map_bytes += memory.map_bytes(manager.skyboxes) + memory.map_bytes(manager.terrains) + memory.map_bytes(manager.animations)
 	result.map_bytes += memory.map_bytes(manager.tilesets) + memory.map_bytes(manager.navmeshes) + memory.map_bytes(manager.model_events)
 	result.map_bytes += memory.map_bytes(manager.shadow_profiles) + memory.map_bytes(manager.material_texture_watches) + memory.map_bytes(manager.missing_textures)

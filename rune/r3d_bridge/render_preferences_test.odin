@@ -11,12 +11,16 @@ render_scale_maps_framebuffer_pixels_and_retains_empty_targets :: proc(t: ^testi
 	testing.expect(t, scaled_framebuffer_dimensions({2560,1440},0.75) == [2]i32{1920,1080},
 		"scaling uses physical framebuffer pixels rather than logical UI coordinates")
 	testing.expect(t, scaled_framebuffer_dimensions({1919,1079},0.5) == [2]i32{960,540})
+	testing.expect(t, scaled_framebuffer_dimensions({1919,1079},1.5) == [2]i32{2879,1619})
+	testing.expect(t, scaled_framebuffer_dimensions({2560,1440},2) == [2]i32{5120,2880})
+	testing.expect(t, scaled_framebuffer_dimensions({5120,2880},2,{8192,8192}) == [2]i32{8192,4608})
+	testing.expect(t, scaled_framebuffer_dimensions({4000,2000},2,{8000,3000}) == [2]i32{6000,3000})
 	testing.expect(t, scaled_framebuffer_dimensions({1,1},0.5) == [2]i32{1,1})
 	for empty in ([4][2]i32{{0,720},{1280,0},{-1,720},{1280,-1}}) {
 		testing.expect(t, scaled_framebuffer_dimensions(empty,0.75) == [2]i32{},
 			"minimizing a window must not request zero-sized GPU targets")
 	}
-	for invalid in ([6]f32{0,0.49,1.01,-1,math.nan_f32(),math.inf_f32(1)}) {
+	for invalid in ([6]f32{0,0.49,2.01,-1,math.nan_f32(),math.inf_f32(1)}) {
 		testing.expect(t, scaled_framebuffer_dimensions({1280,720},invalid) == [2]i32{1280,720},
 			"uninitialized or invalid public context fields fall back to native size")
 	}
@@ -27,9 +31,10 @@ render_scale_setter_validates_without_changing_fixed_resolution_policy :: proc(t
 	ctx := Context{render_scale=1,match_framebuffer=false}
 	testing.expect(t, set_render_scale(&ctx,0.5) && ctx.render_scale==0.5)
 	testing.expect(t, !ctx.match_framebuffer,"changing scale does not enable framebuffer matching")
-	testing.expect(t, set_render_scale(&ctx,0.75) && ctx.render_scale==0.75)
-	for invalid in ([7]f32{0,0.49,1.01,-1,math.nan_f32(),math.inf_f32(1),math.inf_f32(-1)}) {
-		testing.expect(t, !set_render_scale(&ctx,invalid) && ctx.render_scale==0.75,
+	testing.expect(t, set_render_scale(&ctx,1.5) && ctx.render_scale==1.5)
+	testing.expect(t, set_render_scale(&ctx,2) && ctx.render_scale==2)
+	for invalid in ([7]f32{0,0.49,2.01,-1,math.nan_f32(),math.inf_f32(1),math.inf_f32(-1)}) {
+		testing.expect(t, !set_render_scale(&ctx,invalid) && ctx.render_scale==2,
 			"invalid values preserve the last accepted scale")
 	}
 	testing.expect(t, !set_render_scale(nil,1))

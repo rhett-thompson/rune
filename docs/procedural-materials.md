@@ -138,7 +138,7 @@ material JSON, calls `refresh_materials`, then clears the preview so the latest
 authored file stays visible. Rune does not serialize a preview or preserve
 unknown JSON fields on the tool's behalf.
 
-For imported models without component overrides, persist per-slot paths in the
+For imported models without component overrides, persist slot or mesh defaults in the
 optional `<model path>.materials.json` sidecar described under
 [ModelRenderer](components.md#modelrenderer). These defaults are shared by every
 instance of that model and refresh through `refresh_materials`.

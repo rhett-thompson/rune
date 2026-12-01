@@ -31,7 +31,7 @@ scene_sampling_frustum :: proc(ctx: ^Context, world: ^ecs.World, sampling_fovy: 
 	framebuffer := [2]i32{rl.GetRenderWidth(), rl.GetRenderHeight()}
 	sampling_camera, viewport, _ := scene_sampling_projection(camera, sampling_fovy, framebuffer)
 	resolution: [2]i32
-	if ctx.match_framebuffer {resolution = scaled_framebuffer_dimensions(framebuffer, ctx.render_scale)}
+	if ctx.match_framebuffer {resolution = scaled_framebuffer_dimensions(framebuffer, ctx.render_scale, ctx.render_limits)}
 	else {r3d.GetResolution(&resolution[0], &resolution[1])}
 	main, auxiliary, available := scene_view_aspects(viewport, framebuffer, resolution, r3d.GetAspectMode())
 	if !available {return {}, false}

@@ -20,6 +20,7 @@ when ODIN_ARCH == .amd64 && ODIN_OS == .Windows {
 		"../../third_party/r3d-shadows/windows/shadows.obj",
 		"../../third_party/r3d-shadows/windows/receiver_shader.obj",
 		"../../third_party/r3d-shadows/windows/pre_transparency.obj",
+		"../../third_party/r3d-shadows/windows/target.obj",
 		"../../third_party/r3d-odin/r3d/windows/r3d.lib",
 		"vendor:raylib/windows/raylibdll.lib" when rl.RAYLIB_SHARED else "vendor:raylib/windows/raylib.lib",
 		"system:Winmm.lib",
@@ -33,6 +34,7 @@ when ODIN_ARCH == .amd64 && ODIN_OS == .Windows {
 		"../../third_party/r3d-shadows/linux/shadows.o",
 		"../../third_party/r3d-shadows/linux/receiver_shader.o",
 		"../../third_party/r3d-shadows/linux/pre_transparency.o",
+		"../../third_party/r3d-shadows/linux/target.o",
 		"../../third_party/r3d-odin/r3d/linux/libr3d.a",
 		"vendor:raylib/linux/libraylib.so.600" when rl.RAYLIB_SHARED else "vendor:raylib/linux/libraylib.a",
 		"system:dl",
@@ -57,5 +59,9 @@ when PRE_TRANSPARENCY_SHADERS_SUPPORTED {
 		begin_depth_capture :: proc() -> bool ---
 		@(link_name="Rune_R3D_EndDepthCapture")
 		end_depth_capture :: proc(depth:^rl.Texture2D) -> bool ---
+		@(link_name="RuneR3D_SetBloomFullResolution")
+		set_bloom_full_resolution :: proc(enabled: bool) ---
+		@(link_name="RuneR3D_GetBloomFullResolution")
+		get_bloom_full_resolution :: proc() -> bool ---
 	}
 }

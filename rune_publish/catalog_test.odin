@@ -54,15 +54,17 @@ catalog_planning_traverses_prefab_cycles_model_data_and_runtime_material_default
 	content_test_write(t, root, "assets/model.gltf", `{"asset":{"version":"2.0"},"buffers":[{"uri":"model.bin"}],"images":[{"uri":"embedded%20image.png"},{"uri":"data:image/png;base64,AA=="}]}`)
 	content_test_write(t, root, "assets/model.bin", "model buffer")
 	content_test_write(t, root, "assets/embedded image.png", "embedded image")
-	content_test_write(t, root, "assets/model.gltf.materials.json", `{"materials":{"0":"assets/default.material.json"}}`)
+	content_test_write(t, root, "assets/model.gltf.materials.json", `{"materials":{"0":"assets/default.material.json"},"meshes":{"0":"assets/mesh.material.json"}}`)
 	content_test_write(t, root, "assets/default.material.json", `{"albedo":"assets/default.png","surface_shader":"assets/default.glsl"}`)
 	content_test_write(t, root, "assets/default.png", "default image")
 	content_test_write(t, root, "assets/default.glsl", "shader")
+	content_test_write(t, root, "assets/mesh.material.json", `{"normal":"assets/mesh.png"}`)
+	content_test_write(t, root, "assets/mesh.png", "mesh material image")
 	content_test_write(t, root, "assets/unused.png", "unused")
 	plan, error := plan_content(root, {}, "game.exe")
 	testing.expect(t, error == "", error)
 	testing.expect(t, !catalog_test_contains(plan.files, "assets/unused.png"))
-	for path in ([]string{"prefabs/a.prefab.json", "prefabs/b.prefab.json", "assets/model.bin", "assets/embedded image.png", "assets/model.gltf.materials.json", "assets/default.material.json", "assets/default.png", "assets/default.glsl"}) {
+	for path in ([]string{"prefabs/a.prefab.json", "prefabs/b.prefab.json", "assets/model.bin", "assets/embedded image.png", "assets/model.gltf.materials.json", "assets/default.material.json", "assets/default.png", "assets/default.glsl", "assets/mesh.material.json", "assets/mesh.png"}) {
 		testing.expect(t, catalog_test_contains(plan.files, path), path)
 	}
 	for i := 1; i < len(plan.files); i += 1 {
