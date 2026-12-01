@@ -150,6 +150,10 @@ thinning, see `docs/terrain.md` and the rendering reference.
   motor only for that actor, without advancing other controllers or rigid
   bodies. Do not also world-step the same actor for that interval. See
   `docs/character-controller-3d.md` and the gameplay/scenes reference.
+- Check a native collision route between capsule feet positions with
+  `ecs.character_controller_3d_path_clear`. It checks endpoint overlap and
+  straight travel at standing height by default. Games own support checks and
+  any eventual teleport. See `docs/character-controller-3d.md`.
 - For gameplay reactions to pushing into a dynamic body, read
   `state.dynamic_contacts[:state.dynamic_contact_count]` after the character
   motor step. The bounded lateral contacts come from the motor's existing

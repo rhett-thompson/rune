@@ -281,6 +281,13 @@ ordinary collision pushing can still queue impulses on contacted dynamic bodies.
 Use bounded positive time and avoid stepping the same actor again through world
 physics for the same interval. See `docs/character-controller-3d.md`.
 
+To test straight travel before relocating the character, use
+`ecs.character_controller_3d_path_clear(world, entity, from, to)` with world
+feet positions. It checks the standing capsule along the segment and at both
+endpoints using current native shapes, the actor layer mask, and runtime up.
+Pass `standing=false` for the current motor height. The caller owns landing
+support and teleportation. See `docs/character-controller-3d.md`.
+
 To react when a 3D character drives into dynamic obstacles, read
 `state.dynamic_contacts[:state.dynamic_contact_count]` after the motor step
 (`post_physics` in the normal world loop). Its entries are distinct per step

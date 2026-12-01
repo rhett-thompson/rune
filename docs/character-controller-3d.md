@@ -260,6 +260,17 @@ Authored position/scale changes clear state so teleports do not preserve a queue
 jump or stale support. Spawn and teleport into clear space: native mover plane
 queries do not recover arbitrary deep overlap inside solid hulls.
 
+Call `ecs.character_controller_3d_path_clear(world, entity, from, to)` to test a
+straight segment between two world-space feet positions before a relocation.
+It checks both endpoint volumes and sweeps the full capsule against native
+solids using the character's layer mask and gravity frame. The query permits
+parallel contact within normal collision tolerance and ignores sensors.
+For equal positions it checks clearance at that position. It synchronizes
+changed colliders and leaves the pose, motor state, and simulation clock alone.
+Standing height is the default. Pass `standing=false` to use the current motor
+height. The game owns support and landing rules, and can call
+`ecs.character_controller_3d_teleport` after validation.
+
 All values must be finite and nonnegative. Radius, acceleration, braking,
 gravity, and maximum fall speed must be positive. Heights must satisfy
 `2 * radius <= crouch_height <= height`; step height must be below standing
