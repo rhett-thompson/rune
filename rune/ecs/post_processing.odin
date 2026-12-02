@@ -30,7 +30,7 @@ PostProcessing :: struct {
 Post_Bloom_Mode :: enum {disabled, mix, additive, screen}
 Post_Tonemap_Mode :: enum {linear, reinhard, filmic, aces, agx}
 Post_Fog_Mode :: enum {disabled, linear, exp2, exp}
-Post_Anti_Aliasing :: enum {disabled, fxaa, smaa}
+Post_Anti_Aliasing :: enum {disabled, fxaa, smaa, smaa_ultra, cmaa2}
 
 Post_Bloom :: struct {
 	mode: Post_Bloom_Mode,
@@ -326,7 +326,7 @@ post_processing_from_json :: proc(data: json.Value) -> (PostProcessing, bool) {
 }
 
 post_processing_valid :: proc(value: PostProcessing) -> bool {
-	if value.anti_aliasing < .disabled || value.anti_aliasing > .smaa {return false}
+	if value.anti_aliasing < .disabled || value.anti_aliasing > .cmaa2 {return false}
 	if value.bloom.mode < .disabled || value.bloom.mode > .screen {return false}
 	if math.is_nan(value.bloom.levels) || math.is_inf(value.bloom.levels) || value.bloom.levels < 0 || value.bloom.levels > 1 {return false}
 	if math.is_nan(value.bloom.intensity) || math.is_inf(value.bloom.intensity) || value.bloom.intensity < 0 {return false}

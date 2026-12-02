@@ -196,6 +196,11 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   reference and `docs/filtered-depth.md` for borrowing, defaults, and ownership.
 - Set `PostProcessing.fog.enabled` to `false` to disable distance fog and keep
   its mode and tuning. See `docs/post-processing.md` for defaults and runtime edits.
+- Set `PostProcessing.anti_aliasing` to `"smaa_ultra"` in scene JSON or
+  `.smaa_ultra` in Odin to select R3D's Ultra preset for a profile.
+  Use `"cmaa2"` for Rune's fragment-shader approximation, with SMAA Ultra
+  fallback. The Post Processing 3D example compares both filters.
+  See [3D anti-aliasing](references/rendering-ui-audio.md#3d-anti-aliasing).
 - Reacquire scene entities and borrowed state after reload or restoration.
   Frame scratch and borrowed component strings/collections are not persistent
   game storage. Keep durable game state in owned storage or configured saves.

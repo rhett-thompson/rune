@@ -244,6 +244,20 @@ when thin emitters need finer glow sampling. The extra full-resolution HDR
 layer uses the existing coarse mip chain and blur offsets. See
 `docs/post-processing.md`.
 
+## 3D anti-aliasing
+
+Set `PostProcessing.anti_aliasing` to `"smaa_ultra"` in scene or prefab JSON,
+or `.smaa_ultra` in Odin, to select R3D's Ultra preset for the active profile.
+`"smaa"` uses the renderer's existing SMAA preset, and `"fxaa"` is the default.
+See `docs/post-processing.md#anti-aliasing`.
+
+Set `anti_aliasing` to `"cmaa2"` or `.cmaa2` to use Rune's fragment-shader
+approximation. The bridge runs it after caller-owned R3D `.OUTPUT` passes and
+disables native AA while the shader runs. It uses SMAA Ultra on unsupported
+targets or if compilation fails. Inspect `Context.frame_stats.cmaa2_active`
+after a bridge draw to distinguish the shader from fallback. The Post
+Processing 3D example can compare both filters with `--cmaa2`.
+
 ## Terrain height previews
 
 Apply an in-memory patch with `ecs.update_terrain_region(world, entity, x0, z0,

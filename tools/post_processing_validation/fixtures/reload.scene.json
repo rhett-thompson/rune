@@ -1,1 +1,1 @@
-{"name":"Reload Profile","entities":[{"id":"post","components":{"PostProcessing":{}}}]}
+{"name":"Reload Profile","entities":[{"id":"post","components":{"PostProcessing":{"anti_aliasing":"smaa_ultra"}}}]}

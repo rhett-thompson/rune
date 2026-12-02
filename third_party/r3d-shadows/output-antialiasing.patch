@@ -1,0 +1,37 @@
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+index 3109525..89fd3c0 100644
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -133,6 +133,7 @@ void Rune_R3D_SetPreTransparencyShaderChain(R3D_ScreenShader** shaders, int coun
+ // display conversion; these borrowed textures are copied before the next view.
+ static bool DEPTH_VIEW_ACTIVE;
+ static bool BLOOM_FULL_RESOLUTION;
++static R3D_ScreenShader* OUTPUT_ANTI_ALIASING_SHADER;
+ static bool DEPTH_VIEW_CAPTURED;
+ static Texture2D DEPTH_VIEW_TEXTURE;
+ static bool LINEAR_VIEW_ACTIVE;
+@@ -212,6 +213,13 @@ bool RuneR3D_GetBloomFullResolution(void)
+     return BLOOM_FULL_RESOLUTION;
+ }
+ 
++R3D_ScreenShader* RuneR3D_SwapOutputAntiAliasingShader(R3D_ScreenShader* shader)
++{
++    R3D_ScreenShader* previous = OUTPUT_ANTI_ALIASING_SHADER;
++    OUTPUT_ANTI_ALIASING_SHADER = shader;
++    return previous;
++}
++
+ // Opaque depth shares R3D's submissions, material cutouts and vertex/skinning
+ // shaders, without touching lights, probes, screen chains or exposure history.
+ bool Rune_R3D_BeginDepthCapture(void)
+@@ -453,6 +461,10 @@ void R3D_End(void)
+     sceneTarget = pass_post_output(sceneTarget);
+ 
+     sceneTarget = pass_post_screen(R3D_SCREEN_SHADER_STAGE_OUTPUT, sceneTarget);
++    if (OUTPUT_ANTI_ALIASING_SHADER)
++    {
++        sceneTarget = pass_screen_chain(&OUTPUT_ANTI_ALIASING_SHADER, 1, sceneTarget);
++    }
+ 
+     switch (R3D.aaMode)
+     {

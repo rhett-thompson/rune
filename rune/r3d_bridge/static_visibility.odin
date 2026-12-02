@@ -9,6 +9,7 @@ import rl "vendor:raylib"
 // game UI and presentation.
 Render_Stats :: struct {
 	scene_cpu_ms, static_cpu_ms, backend_cpu_ms: f64,
+	cmaa2_active: bool,
 	filtered_depth_cpu_ms: f64,
 	filtered_depth_passes: int,
 	filtered_depth_props_submitted, filtered_depth_props_rejected: int,

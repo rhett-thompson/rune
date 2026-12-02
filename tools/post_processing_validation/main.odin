@@ -19,7 +19,7 @@ parse :: proc(text: string) -> json.Value {
 
 validate_data :: proc(registry: ^ecs.Component_Registry) {
 	defaults, ok := ecs.post_processing_from_json(parse("{}"))
-	assert(ok && defaults == ecs.default_post_processing())
+	assert(ok && defaults == ecs.default_post_processing() && defaults.anti_aliasing == .fxaa)
 	partial, valid := ecs.post_processing_from_json(parse(`{"bloom":{"mode":"additive"},"tonemap":{"exposure":2}}`))
 	assert(valid && partial.bloom.intensity == 0.05 && partial.bloom.levels == 0.5 && partial.tonemap.white == 1)
 	assert(partial.bloom.mode == .additive && !partial.bloom.full_resolution && partial.tonemap.exposure == 2)
@@ -76,6 +76,14 @@ validate_data :: proc(registry: ^ecs.Component_Registry) {
 	assert(serialized)
 	roundtrip, roundtrip_ok := ecs.post_processing_from_json(data)
 	assert(roundtrip_ok && roundtrip == partial, "nested modes must serialize as lowercase strings")
+	for mode in ([2]ecs.Post_Anti_Aliasing{.smaa_ultra, .cmaa2}) {
+		name := fmt.tprintf("%v", mode)
+		assert(ecs.set_runtime_field(&w, registry, e, "PostProcessing", "anti_aliasing", json.String(name)))
+		data, serialized = ecs.runtime_component_json(&w, e, "PostProcessing")
+		assert(serialized && data.(json.Object)["anti_aliasing"].(json.String) == name)
+		roundtrip, roundtrip_ok = ecs.post_processing_from_json(data)
+		assert(roundtrip_ok && roundtrip.anti_aliasing == mode)
+	}
 	assert(ecs.set_runtime_field(&w, registry, e, "PostProcessing", "bloom.intensity", json.Float(0.3)))
 	assert(ecs.set_runtime_field(&w, registry, e, "PostProcessing", "bloom.full_resolution", json.Boolean(true)))
 	current, _ := ecs.get(&w, e, ecs.PostProcessing)
@@ -280,23 +288,28 @@ validate_selection :: proc(registry: ^ecs.Component_Registry) {
 
 validate_reload :: proc(registry: ^ecs.Component_Registry) {
 	path :: "examples/post_processing_3d/scenes/main.scene.json"
+	reload_path :: "tools/post_processing_validation/fixtures/reload.scene.json"
 	w, ok := scene.load(path, registry)
 	assert(ok, scene.last_load_error())
 	defer ecs.destroy(&w)
-	snapshot, loaded := scene.load("tools/post_processing_validation/fixtures/reload.scene.json", registry)
+	snapshot, loaded := scene.load(reload_path, registry)
 	assert(loaded, scene.last_load_error())
 	defer ecs.destroy(&snapshot)
 	e, found := ecs.find_entity_by_id(&w, "post")
 	assert(found)
-	// A minimal independent fixture exercises value-only reload and nested enums.
-	other, other_ok := scene.load("tools/post_processing_validation/fixtures/reload.scene.json", registry)
+	// A minimal independent fixture exercises value-only reload and effect modes.
+	other, other_ok := scene.load(reload_path, registry)
 	assert(other_ok)
 	target, _ := ecs.find_entity_by_id(&other, "post")
 	source, _ := ecs.find_entity_by_id(&snapshot, "post")
+	authored, _ := ecs.get(&snapshot, source, ecs.PostProcessing)
+	assert(authored.anti_aliasing == .smaa_ultra)
+	assert(ecs.set_runtime_field(&other, registry, target, "PostProcessing", "anti_aliasing", json.String("smaa")))
 	assert(ecs.add_component(&snapshot, registry, source, "PostProcessing",
-		parse(`{"bloom":{"mode":"screen","intensity":0.7},"tonemap":{"mode":"agx"},"upper_height_fog":{"enabled":true,"base_height":210,"density":0.012},"film_grain":{"enabled":true,"intensity":0.025}}`)))
+		parse(`{"anti_aliasing":"smaa_ultra","bloom":{"mode":"screen","intensity":0.7},"tonemap":{"mode":"agx"},"upper_height_fog":{"enabled":true,"base_height":210,"density":0.012},"film_grain":{"enabled":true,"intensity":0.025}}`)))
 	assert(ecs.apply_value_snapshot(&other, &snapshot))
 	value, _ := ecs.get(&other, target, ecs.PostProcessing)
+	assert(value.anti_aliasing == .smaa_ultra)
 	assert(value.bloom.mode == .screen && value.bloom.intensity == 0.7 && value.tonemap.mode == .agx)
 	assert(value.upper_height_fog.enabled && value.upper_height_fog.base_height==210 && value.upper_height_fog.density==0.012)
 	assert(value.film_grain.enabled && value.film_grain.intensity==0.025 && value.film_grain.speed==24)
@@ -304,6 +317,9 @@ validate_reload :: proc(registry: ^ecs.Component_Registry) {
 	assert(!ecs.add_component(&w, registry, e, "PostProcessing", parse(`{"bloom":{"intensity":-3}}`)))
 	value, _ = ecs.get(&w, e, ecs.PostProcessing)
 	assert(value.bloom.intensity == 0.12)
+	valid_report := validation.validate_scene(reload_path)
+	defer validation.destroy_report(&valid_report)
+	assert(validation.is_valid(&valid_report))
 	report := validation.validate_scene("tools/post_processing_validation/fixtures/invalid.scene.json")
 	defer validation.destroy_report(&report)
 	assert(!validation.is_valid(&report) && len(report.diagnostics) > 0)
@@ -352,8 +368,12 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 	value.anti_aliasing = .smaa
 	assert(ecs.add(&w, registry, e, value))
 	r3d.GetEnvironment().tonemap.exposure = 1.7
+	native_preset := r3d.GetAntiAliasingPreset()
+	r3d.SetAntiAliasingPreset(.HIGH)
 	bridge.apply_post_processing(&ctx, &w, 0)
 	assert(r3d.GetEnvironment().bloom.mode == .ADDITIVE && r3d.GetAntiAliasingMode() == .SMAA)
+	assert(r3d.GetAntiAliasingPreset() == .HIGH, "plain SMAA must use the game-owned preset")
+	value.anti_aliasing = .smaa_ultra
 	// Exercise paths separately: r3d can prioritize one occlusion/GI algorithm
 	// when several are enabled. Include a combined pass for interaction coverage.
 	for pass in 0..<8 {
@@ -366,6 +386,7 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 		value.fog.mode = .exp2 if pass == 6 || pass == 7 else .disabled
 		assert(ecs.set(&w, e, value))
 		bridge.apply_post_processing(&ctx, &w, 0)
+		assert(r3d.GetAntiAliasingMode() == .SMAA && r3d.GetAntiAliasingPreset() == .ULTRA)
 		for _ in 0..<3 {
 			rl.BeginDrawing()
 			r3d.Begin(rl.Camera3D{position = {3,3,3}, target = {0,0,0}, up = {0,1,0}, fovy = 45})
@@ -381,11 +402,34 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 	assert(ecs.set_runtime_field(&w, registry, e, "PostProcessing", "fog.enabled", json.Boolean(true)))
 	bridge.apply_post_processing(&ctx, &w, 0)
 	assert(r3d.GetEnvironment().fog.mode == .EXP2)
+	for next in ([2]ecs.Post_Anti_Aliasing{.smaa, .fxaa}) {
+		assert(ecs.set(&w, e, value))
+		bridge.apply_post_processing(&ctx, &w, 0)
+		assert(r3d.GetAntiAliasingPreset() == .ULTRA)
+		changed := value
+		changed.anti_aliasing = next
+		assert(ecs.set(&w, e, changed))
+		bridge.apply_post_processing(&ctx, &w, 0)
+		expected_mode := r3d.AntiAliasingMode.SMAA if next == .smaa else r3d.AntiAliasingMode.FXAA
+		assert(r3d.GetAntiAliasingMode() == expected_mode && r3d.GetAntiAliasingPreset() == .HIGH)
+	}
+	assert(ecs.set(&w, e, value))
+	bridge.apply_post_processing(&ctx, &w, 0)
+	assert(ecs.set_runtime_field(&w, registry, e, "PostProcessing", "enabled", json.Boolean(false)))
+	bridge.apply_post_processing(&ctx, &w, 0)
+	assert(r3d.GetAntiAliasingMode() == .FXAA && r3d.GetAntiAliasingPreset() == .HIGH)
+
+	r3d.SetAntiAliasingPreset(.LOW)
+	assert(ecs.set(&w, e, value))
+	bridge.apply_post_processing(&ctx, &w, 0)
+	assert(r3d.GetAntiAliasingPreset() == .ULTRA)
 	r3d.GetEnvironment().background.energy = 4
 	assert(ecs.remove_component(&w, e, "PostProcessing"))
 	bridge.apply_post_processing(&ctx, &w, 0)
 	assert(r3d.GetEnvironment().bloom.mode == .DISABLED && r3d.GetEnvironment().tonemap.exposure == 1.7)
 	assert(r3d.GetAntiAliasingMode() == .FXAA && r3d.GetEnvironment().background.energy == 4)
+	assert(r3d.GetAntiAliasingPreset() == .LOW, "removing Ultra must restore the latest game-owned preset")
+	r3d.SetAntiAliasingPreset(native_preset)
 	r3d.GetEnvironment().tonemap.exposure = 2.5
 	bridge.apply_post_processing(&ctx, &w, 0)
 	assert(r3d.GetEnvironment().tonemap.exposure == 2.5, "profile-free games retain direct r3d control")
@@ -439,6 +483,7 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 		fmt.println("Full-resolution bloom GPU validation unavailable on this target")
 	}
 	validate_supersampling_runtime(&ctx, registry)
+	validate_cmaa2_runtime(&ctx, registry)
 }
 
 grain_frame :: proc(ctx:^bridge.Context,w:^ecs.World) -> rl.Image {

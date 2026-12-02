@@ -484,7 +484,7 @@ A complete r3d 3D effects profile; no `Transform` required. An enabled profile o
 | Field | Type / constraints | JSON default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Enable this feature/profile. |
-| `anti_aliasing` | `"disabled"`, `"fxaa"`, `"smaa"` | `"fxaa"` | Screen-space anti-aliasing mode. |
+| `anti_aliasing` | `"disabled"`, `"fxaa"`, `"smaa"`, `"smaa_ultra"`, `"cmaa2"` | `"fxaa"` | Screen-space anti-aliasing mode. `"smaa_ultra"` selects R3D's Ultra preset for the profile. `"cmaa2"` selects Rune's GLSL approximation, with SMAA Ultra as fallback. |
 | `bloom` | object | Defaults below | Glow around bright areas. |
 | `bloom.mode` | `"disabled"`, `"mix"`, `"additive"`, `"screen"` | `"disabled"` | Bloom compositing mode. |
 | `bloom.full_resolution` | boolean | `false` | Use full scene resolution for the finest bloom layer on Windows/Linux AMD64. Coarser levels keep their existing sampling scale. |

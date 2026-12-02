@@ -37,6 +37,19 @@ All fields and defaults appear in
 Saving authored scene JSON triggers hot reload through the normal scene loader;
 prefab overrides and runtime console inspection use the same component format.
 
+## Anti-aliasing
+
+Set `PostProcessing.anti_aliasing` to `"smaa_ultra"` to select R3D's Ultra
+preset for that profile. `"smaa"` uses the renderer's existing SMAA preset.
+The default is `"fxaa"`.
+
+`"cmaa2"` selects Rune's single-pass GLSL approximation of Intel's CMAA2 shape
+filter. It runs on the current frame after tone mapping and caller-owned R3D
+OUTPUT shaders, before film grain and UI. Rune disables native anti-aliasing
+for the draw when the shader is active. The pass is available on Windows and
+Linux AMD64, with SMAA Ultra as the fallback on other targets or when the
+shader fails to load. [Intel's CMAA2 article](https://www.intel.com/content/www/us/en/developer/articles/technical/conservative-morphological-anti-aliasing-20.html)
+
 ## Bloom and film grain
 
 Bloom spreads HDR highlights before tone mapping. Emissive materials feed it;
@@ -332,6 +345,11 @@ There are no spatial volumes or automatic blending.
 The bridge saves the existing r3d environment effects and anti-aliasing mode
 when the first profile becomes active. When no profile remains (including after
 removal, entity destruction, or scene reload), it restores those settings.
+An active `smaa_ultra` profile also overrides the renderer's AA preset. Switching
+away from Ultra or clearing the active profile restores the previous preset.
+The CMAA2 fallback selects Ultra for that draw and restores the caller's preset
+after presentation. `Context.frame_stats.cmaa2_active` reports whether the
+shader ran in the most recent bridge draw.
 Background and ambient lighting remain under their existing Rune controls.
 Games that never activate a profile retain direct `r3d.GetEnvironment()` control.
 While a profile is active, set its component fields instead of editing the same
@@ -432,7 +450,7 @@ changing their relative bilateral weighting. See the
 
 | Group | Controls |
 | --- | --- |
-| `anti_aliasing` | `disabled`, `fxaa`, `smaa` |
+| `anti_aliasing` | `disabled`, `fxaa`, `smaa`, `smaa_ultra`, `cmaa2` |
 | `bloom` | `disabled`, `mix`, `additive`, `screen`; full resolution, intensity, threshold, soft threshold, levels, filter radius |
 | `tonemap` | `linear`, `reinhard`, `filmic`, `aces`, `agx`; exposure multiplier and white point |
 | `film_grain` | Enable, intensity 0–1, cell size 1–8 rendered pixels, animation speed 0–60 patterns/second |
@@ -464,6 +482,7 @@ adaptation times must be positive. Refer to the schema for individual bounds.
 
 ```odin
 profile := ecs.default_post_processing()
+profile.anti_aliasing = .smaa_ultra
 profile.bloom.mode = .additive
 profile.tonemap.mode = .aces
 ecs.add(world, registry, entity, profile)
@@ -522,7 +541,13 @@ Glowing material JSON files demonstrate emission feeding bloom.
 `.\tools\validate.bat --all-examples` includes headless
 post-processing validation. Adding `--runtime` exercises r3d effect rendering,
 baseline restoration, and grain's monochrome pixel variation, animation, frozen
-pattern, pixel size after AA, and cleanup on toggles/removal. Linux runtime
-validation requires a desktop or Xvfb. See
+pattern, pixel size after AA, and cleanup on toggles/removal. The focused
+post-processing validator checks scene loading and runtime edits for `smaa_ultra`
+and `cmaa2`. Its `--runtime` checks cover staircase filtering, the caller's
+OUTPUT chain, and the SMAA Ultra fallback. These checks passed on Windows
+AMD64 with GLFW, OpenGL 3.3, and an RTX 5070. The Linux AMD64 native object
+was cross-compiled.
+Ultra rendering and preset restoration passed on Windows with GLFW and OpenGL 3.3
+on an RTX 5070. Linux runtime validation requires a desktop or Xvfb. See
 [atmosphere validation](cloud-volumes.md#validation) for focused cloud, moon,
 height-fog, and light-shaft build/runtime commands on both platforms.

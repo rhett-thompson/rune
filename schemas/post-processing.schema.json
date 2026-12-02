@@ -39,7 +39,9 @@
       "enum": [
         "disabled",
         "fxaa",
-        "smaa"
+        "smaa",
+        "smaa_ultra",
+        "cmaa2"
       ],
       "default": "fxaa"
     },

@@ -11,3 +11,4 @@ third_party/r3d-shadows/foreground-view.patch text eol=lf whitespace=-blank-at-e
 third_party/r3d-shadows/light-scissor.patch text eol=lf whitespace=-blank-at-eol
 third_party/r3d-shadows/ambient-effects.patch text eol=lf whitespace=-blank-at-eol
 third_party/r3d-shadows/bloom-resolution.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof
+third_party/r3d-shadows/output-antialiasing.patch text eol=lf whitespace=-blank-at-eol

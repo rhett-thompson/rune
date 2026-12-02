@@ -100,6 +100,10 @@ try {
     run(["git", "-C", source, "apply", "--check", bloomPatch]);
     run(["git", "-C", source, "apply", bloomPatch]);
     run(["git", "-C", source, "apply", "--reverse", "--check", bloomPatch]);
+    var outputAaPatch = fs.BuildPath(nativeRoot, "output-antialiasing.patch");
+    run(["git", "-C", source, "apply", "--check", outputAaPatch]);
+    run(["git", "-C", source, "apply", outputAaPatch]);
+    run(["git", "-C", source, "apply", "--reverse", "--check", outputAaPatch]);
     var headerRoot = fs.BuildPath(work, "headers"); mkdir(headerRoot);
     for (var i = 0; i < headers.length; ++i) fs.CopyFile(fs.BuildPath(raylibHeaders, headers[i]), fs.BuildPath(headerRoot, headers[i]), true);
     fs.CopyFile(fs.BuildPath(nativeRoot, "r3d_config.h"), fs.BuildPath(headerRoot, "r3d_config.h"), true);

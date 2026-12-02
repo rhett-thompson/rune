@@ -8,8 +8,9 @@ changes are in [stable-projection.patch](stable-projection.patch),
 [pre-transparency.patch](pre-transparency.patch),
 [foreground-view.patch](foreground-view.patch),
 [depth-only.patch](depth-only.patch),
-[ambient-effects.patch](ambient-effects.patch), and
-[bloom-resolution.patch](bloom-resolution.patch). Rune's bridge loads the included
+[ambient-effects.patch](ambient-effects.patch),
+[bloom-resolution.patch](bloom-resolution.patch), and
+[output-antialiasing.patch](output-antialiasing.patch). Rune's bridge loads the included
 objects on Windows AMD64 and Linux AMD64. They replace four members of the
 bundled native archive without modifying the r3d-odin submodule or its bindings.
 Other targets use the upstream renderer.
@@ -19,6 +20,10 @@ pixel. It retains the half-resolution mip chain and its filter offsets for the
 coarse halo, and reconstructs that halo directly onto the full-resolution bloom
 target. The target is allocated on first use and follows changes to the internal
 render resolution.
+
+The draw module also provides a temporary output anti-aliasing slot for Rune's
+CMAA2 shader. R3D runs the slot after the caller's OUTPUT chain and before the
+native anti-aliasing and FINAL stages. Rune restores the slot after each draw.
 
 Local point/spot lighting uses a screen-space scissor rectangle. Projecting all
 eight influence-box corners is only conservative when the box is entirely in

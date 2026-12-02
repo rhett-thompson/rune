@@ -128,6 +128,9 @@ Context :: struct {
 	post_processing_active:   bool,
 	post_processing_baseline: r3d.Environment,
 	post_processing_aa:       r3d.AntiAliasingMode,
+	post_processing_aa_preset: Maybe(r3d.AntiAliasingPreset),
+	cmaa2_shader: ^r3d.ScreenShader,
+	cmaa2_attempted: bool,
 	height_fog_shader:        ^r3d.ScreenShader,
 	height_fog_attempted:     bool,
 	film_grain_shader: ^r3d.ScreenShader,
@@ -248,6 +251,9 @@ shutdown :: proc(ctx: ^Context) {
 	if ctx.film_grain_shader!=nil {r3d.UnloadScreenShader(ctx.film_grain_shader)}
 	ctx.film_grain_shader=nil
 	ctx.film_grain_attempted=false
+	if ctx.cmaa2_shader != nil {r3d.UnloadScreenShader(ctx.cmaa2_shader)}
+	ctx.cmaa2_shader = nil
+	ctx.cmaa2_attempted = false
 	if ctx.scene_overlay_shader!=nil {r3d.UnloadScreenShader(ctx.scene_overlay_shader)}
 	ctx.scene_overlay_shader=nil
 	ctx.scene_overlay_attempted=false
@@ -337,7 +343,10 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	prepare_static_meshes(ctx,world)
 	prepare_animations(ctx, world, asset_manager, 0, false)
 	entity, camera_component, found := ecs.active_camera_3d(world)
-	apply_post_processing(ctx, world, entity, settings.post_processing_override)
+	profile, has_profile := scene_post_processing(world, entity, settings.post_processing_override)
+	cmaa2_requested := has_profile && profile.anti_aliasing == .cmaa2
+	cmaa2_active := found && cmaa2_requested && prepare_cmaa2(ctx)
+	apply_post_processing_value(ctx, profile, has_profile, cmaa2_active)
 	if !found {release_skybox(ctx); return false}
 	camera,has_transform:=scene_camera_3d(world,entity,camera_component)
 	if !has_transform {release_skybox(ctx); return false}
@@ -449,7 +458,21 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	// per output pixel and presents the scene depth for later 3D draws.
 	downscale_mode := r3d.GetDownscaleMode()
 	if supersampled {r3d.SetDownscaleMode(.LINEAR)}
-	r3d.End()
+	cmaa2_fallback := cmaa2_requested && !cmaa2_active
+	previous_aa_preset: r3d.AntiAliasingPreset
+	if cmaa2_fallback {
+		previous_aa_preset = r3d.GetAntiAliasingPreset()
+		r3d.SetAntiAliasingPreset(.ULTRA)
+	}
+	when CMAA2_SUPPORTED {
+		if cmaa2_active {
+			previous := swap_output_anti_aliasing_shader(ctx.cmaa2_shader)
+			r3d.End()
+			swap_output_anti_aliasing_shader(previous)
+		} else {r3d.End()}
+	} else {r3d.End()}
+	if cmaa2_fallback {r3d.SetAntiAliasingPreset(previous_aa_preset)}
+	ctx.frame_stats.cmaa2_active = cmaa2_active
 	if supersampled {r3d.SetDownscaleMode(downscale_mode)}
 	end_gpu_timing(ctx,gpu_slot)
 	ctx.frame_stats.backend_cpu_ms=(rl.GetTime()-backend_started)*1000

@@ -133,9 +133,25 @@ post_processing_environment :: proc(base: r3d.Environment, value: ecs.PostProces
 // free to configure r3d directly. Global r3d state is not a per-camera renderer.
 apply_post_processing :: proc(ctx: ^Context, world: ^ecs.World, camera: ecs.Entity, override: ^ecs.PostProcessing = nil) {
 	value, found := scene_post_processing(world, camera, override)
+	apply_post_processing_value(ctx, value, found, false)
+}
+
+@(private)
+apply_post_processing_value :: proc(ctx: ^Context, value: ecs.PostProcessing, found, cmaa2_active: bool) {
 	when PRE_TRANSPARENCY_SHADERS_SUPPORTED {
 		set_bloom_full_resolution(found && value.bloom.full_resolution)
 	}
+
+	ultra_smaa := found && value.anti_aliasing == .smaa_ultra
+	if ultra_smaa {
+		preset := r3d.GetAntiAliasingPreset()
+		if ctx.post_processing_aa_preset == nil {ctx.post_processing_aa_preset = preset}
+		if preset != .ULTRA {r3d.SetAntiAliasingPreset(.ULTRA)}
+	} else if preset, saved := ctx.post_processing_aa_preset.?; saved {
+		r3d.SetAntiAliasingPreset(preset)
+		ctx.post_processing_aa_preset = nil
+	}
+
 	if !found {
 		if ctx.post_processing_active {
 			env := r3d.GetEnvironment()
@@ -154,7 +170,12 @@ apply_post_processing :: proc(ctx: ^Context, world: ^ecs.World, camera: ecs.Enti
 	}
 	env := r3d.GetEnvironment()
 	env^ = post_processing_environment(env^, value)
-	aa := r3d.AntiAliasingMode(value.anti_aliasing)
+	aa: r3d.AntiAliasingMode
+	switch value.anti_aliasing {
+	case .smaa_ultra: aa = .SMAA
+	case .cmaa2: aa = .NONE if cmaa2_active else .SMAA
+	case .disabled, .fxaa, .smaa: aa = r3d.AntiAliasingMode(value.anti_aliasing)
+	}
 	if r3d.GetAntiAliasingMode() != aa {r3d.SetAntiAliasingMode(aa)}
 }
 
