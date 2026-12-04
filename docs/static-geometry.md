@@ -325,6 +325,7 @@ odin run tools/static_mesh_material_validation -collection:rune=rune -linker:msv
 ```
 
 Surface extraction rejects invalid dimensions, palettes, and spacing. It is
-limited to 1024 voxels per axis and 134,217,728 cells. Installed meshes are
+limited to 1024 voxels per axis and 268,435,456 cells (`geometry.MAX_VOLUME_CELLS`,
+256 MiB of voxel storage). Installed meshes are
 limited to one million vertices and six million indices. Windows and Linux
 use the same source; Linux runtime verification must be performed separately.

@@ -4,6 +4,9 @@ package geometry
 
 import "core:math/linalg"
 
+// Dense volumes store one byte per cell. Builders can check this limit before allocation.
+MAX_VOLUME_CELLS :: 256 * 1024 * 1024
+
 Vertex :: struct {
 	position, normal: [3]f32,
 	color: [4]u8,
@@ -44,7 +47,7 @@ surface_bounds :: proc(volume: Volume, colors: [] [4]u8) -> (low,high: [3]int, o
 	if !(volume.spacing > 0 && volume.spacing <= 1e6) {return {},{},false}
 	count := 1
 	for n in volume.size {if n <= 0 || n > 1024 {return {},{},false}; count *= n}
-	if count > 134217728 || len(volume.cells) != count {return {},{},false}
+	if count > MAX_VOLUME_CELLS || len(volume.cells) != count {return {},{},false}
 	low=volume.size
 	strides:=[3]int{1,volume.size[0],volume.size[0]*volume.size[1]}
 	for value,index in volume.cells {
