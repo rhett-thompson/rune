@@ -3,6 +3,7 @@ package ui
 import "core:fmt"
 import "core:math"
 import clay "../../third_party/clay/clay-odin"
+import rl "vendor:raylib"
 
 // Caller-owned interaction state. Options and the selected index stay with the
 // caller; no strings or heap allocations are retained by this control.
@@ -14,18 +15,28 @@ Dropdown :: struct {
 	reveal: bool,
 }
 
+@(private)
+DROPDOWN_OPTION_PADDING :: 4
+
 // A zero-based selection. Invalid indices display a prompt until an option is
 // chosen. Declare before other controls in the same menu so the open popup can
 // consume their keyboard input. The floating list does not affect menu layout.
+// Optional icons correspond to option indices and remain borrowed through draw.
+// Left alignment gives the trigger and popup a common label and icon column.
 dropdown :: proc(ctx:^Context,id:string,state:^Dropdown,selected:^int,options:[]string,
-	enabled:bool=true,height:f32=240) -> bool {
+	enabled:bool=true,height:f32=240,icons:[]rl.Texture2D=nil,icon_size:[2]f32={},align_left:bool=false) -> bool {
 	assert(ctx.building)
 	usable:=enabled && state!=nil && selected!=nil && len(options)>0
+	reserve_icon:=align_left && len(icons)>0
 	text:="No options" if len(options)==0 else "Select..."
-	if selected!=nil && selected^>=0 && selected^<len(options) {text=options[selected^]}
+	selected_icon:rl.Texture2D
+	if selected!=nil && selected^>=0 && selected^<len(options) {
+		text=options[selected^]
+		if selected^<len(icons) {selected_icon=icons[selected^]}
+	}
 	if !usable {
 		if state!=nil {state.open=false;state.reveal=false;state.pointer=ctx.inputs.pointer;state.pointer_down=ctx.inputs.pointer_down}
-		button(ctx,id,text,false)
+		button_with_layout(ctx,id,text,false,selected_icon,icon_size,align_left=align_left,reserve_icon=reserve_icon)
 		return false
 	}
 	controls:=ctx.inputs
@@ -40,7 +51,8 @@ dropdown :: proc(ctx:^Context,id:string,state:^Dropdown,selected:^int,options:[]
 		}
 	}
 	if state.open {ctx.inputs.activate=false}
-	if button(ctx,id,fmt.tprintf("%s  %s",text,"^" if state.open else "v")) && !controls.blocked {
+	if button_with_layout(ctx,id,fmt.tprintf("%s  %s",text,"^" if state.open else "v"),true,selected_icon,icon_size,
+		align_left=align_left,reserve_icon=reserve_icon) && !controls.blocked {
 		state.open=!state.open
 		ctx.inputs.activate=false
 		if state.open {
@@ -69,7 +81,7 @@ dropdown :: proc(ctx:^Context,id:string,state:^Dropdown,selected:^int,options:[]
 		anchor:=clay.GetElementData({id=key}).boundingBox
 		root:=clay.GetElementData(clay.ID("Clay__RootContainer")).boundingBox
 		limit:=height if height>0 && !math.is_inf(height) && !math.is_nan(height) else 240
-		popup_height:=min(limit,f32(len(options))*(ctx.style.height+4)+8)
+		popup_height:=min(limit,f32(len(options))*(ctx.style.height+4)+2*DROPDOWN_OPTION_PADDING)
 		above:=false
 		if root.height>0 {
 			below:=max(root.height-anchor.y-anchor.height-4,0)
@@ -87,17 +99,22 @@ dropdown :: proc(ctx:^Context,id:string,state:^Dropdown,selected:^int,options:[]
 		if state.reveal {
 			data:=clay.GetScrollContainerData(clay.ID(list_id))
 			if data.found && data.scrollPosition!=nil && data.scrollContainerDimensions.height>0 {
-				top:=4+f32(state.highlighted)*(ctx.style.height+4)
-				minimum:=min(data.scrollContainerDimensions.height-top-ctx.style.height-4,0)
-				maximum:=min(4-top,0)
+				top:=DROPDOWN_OPTION_PADDING+f32(state.highlighted)*(ctx.style.height+4)
+				minimum:=min(data.scrollContainerDimensions.height-top-ctx.style.height-DROPDOWN_OPTION_PADDING,0)
+				maximum:=min(DROPDOWN_OPTION_PADDING-top,0)
 				data.scrollPosition^[1]=clamp(data.scrollPosition^[1],minimum,maximum)
 				state.reveal=false
 			}
 		}
-		scroll_panel(ctx,list_id,{layout={sizing={width=grow({}),height=grow({})},layoutDirection=.TopToBottom,padding=padding(4),childGap=4}},false,true)
+		scroll_panel(ctx,list_id,{layout={sizing={width=grow({}),height=grow({})},layoutDirection=.TopToBottom,
+			padding=padding(DROPDOWN_OPTION_PADDING),childGap=4}},false,true)
 		ctx.inputs.activate=controls.activate && was_open && !controls.blocked
+		// The popup inset already contributes to the rows' left padding.
+		row_padding:=u16(BUTTON_PADDING-DROPDOWN_OPTION_PADDING if align_left else BUTTON_PADDING)
 		for option,i in options {
-			if button(ctx,fmt.tprintf("%s_option_%d",id,i),option) {
+			icon:=icons[i] if i<len(icons) else rl.Texture2D{}
+			if button_with_layout(ctx,fmt.tprintf("%s_option_%d",id,i),option,true,icon,icon_size,
+				align_left=align_left,reserve_icon=reserve_icon,padding_left=row_padding) {
 				changed=selected^!=i;selected^=i;state.open=false;state.reveal=false
 				ctx.focus_id=key;ctx.active_id,ctx.clicked_id=0,0;ctx.inputs.activate=false
 			}

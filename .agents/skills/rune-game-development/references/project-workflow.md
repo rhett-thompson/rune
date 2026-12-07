@@ -158,6 +158,11 @@ and the actual rendering path. The manifest's native audit and a successful
 build do not qualify older Linux systems, physical hardware, or audible output.
 See `docs/publishing.md` for exact commands, config fields, and validation limits.
 
+For Steam achievements, publish the player package normally and stage Valve's
+platform redistributable beside the executable in a separate SteamPipe content
+directory. Use `build.defines` for any game-owned compile-time App ID. See
+`docs/steamworks.md` for the runtime API, launch setup, and Steam verification.
+
 ## Declare code-loaded resources
 
 Use `GAME_ROOT/assets.json` to declare bundled resources that the publisher

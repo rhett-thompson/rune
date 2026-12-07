@@ -253,6 +253,16 @@ label :: proc(ui: ^Context, text: string, color: Color, size: u16 = 0) {
 
 button :: proc(ui: ^Context, id, text: string, enabled: bool = true,
 	icon: rl.Texture2D = {}, icon_size: [2]f32 = {}, icon_above: bool = false) -> bool {
+	return button_with_layout(ui, id, text, enabled, icon, icon_size, icon_above)
+}
+
+@(private)
+BUTTON_PADDING :: 10
+
+@(private)
+button_with_layout :: proc(ui: ^Context, id, text: string, enabled: bool,
+	icon: rl.Texture2D, icon_size: [2]f32, icon_above: bool = false, align_left: bool = false,
+	reserve_icon: bool = false, padding_left: u16 = BUTTON_PADDING) -> bool {
 	key := widget(ui, id, enabled)
 	background := ui.style.surface
 	if !enabled {background = ui.style.disabled}
@@ -260,18 +270,23 @@ button :: proc(ui: ^Context, id, text: string, enabled: bool = true,
 		if key == ui.hovered_id || key == ui.focus_id {background = ui.style.hover}
 		if key == ui.active_id {background = ui.style.pressed}
 	}
-	has_icon := icon.id != 0 && icon.width > 0 && icon.height > 0 &&
-		icon_size[0] > 0 && icon_size[1] > 0 && !math.is_inf(icon_size[0]) && !math.is_inf(icon_size[1])
+	valid_icon_size := icon_size[0] > 0 && icon_size[1] > 0 && !math.is_inf(icon_size[0]) && !math.is_inf(icon_size[1])
+	has_icon := valid_icon_size && icon.id != 0 && icon.width > 0 && icon.height > 0
+	icon_column := has_icon || (reserve_icon && valid_icon_size)
+	insets := padding(BUTTON_PADDING)
+	insets.left = padding_left
 	panel(ui, id, {layout = {sizing = {width = grow({}), height = fixed(ui.style.height)},
-		childAlignment = {x = .Center, y = .Center}, padding = padding(10),
+		childAlignment = {x = .Left if align_left else .Center, y = .Center}, padding = insets,
 		layoutDirection = .TopToBottom if has_icon && icon_above else .LeftToRight,
-		childGap = 6 if has_icon && text != "" else 0},
+		childGap = 6 if icon_column && text != "" else 0},
 		backgroundColor = background, cornerRadius = corners(ui.style.radius),
 		border = {color = ui.style.accent, width = clay.BorderOutside(2 if enabled && key == ui.focus_id && !ui.inputs.blocked else 0)}})
-	if has_icon {
-		// The anonymous image is visual content. The parent owns the click and focus.
+	if icon_column {
+		// An empty icon cell keeps labels aligned without adding a widget.
+		cell := image_element(ui, icon, icon_size, {255,255,255,255}) if has_icon else
+			Element{layout = {sizing = {width = fixed(icon_size[0]), height = fixed(icon_size[1])}}}
 		clay._OpenElement()
-		clay.ConfigureOpenElement(image_element(ui, icon, icon_size, {255,255,255,255}))
+		clay.ConfigureOpenElement(cell)
 		clay._CloseElement()
 	}
 	if !has_icon || text != "" {label(ui, text, ui.style.text)}
@@ -336,6 +351,14 @@ image_element :: proc(ui: ^Context, texture: rl.Texture2D, size: [2]f32, tint: C
 }
 
 focused :: proc(ui: ^Context, id: string) -> bool {return ui.focus_id == clay.ID(id).id}
+
+// Request focus during a build. Finish validates the target against this
+// frame's enabled widgets and reveals the resulting focus in scroll panels.
+focus_widget :: proc(ui: ^Context, id: string) {
+	if ui == nil || !ui.building || ui.inputs.blocked || id == "" {return}
+	ui.focus_id = clay.ID(id).id
+	ui.reveal_focus = true
+}
 
 reset_focus :: proc(ui: ^Context) {
 	ui.focus_id, ui.active_id = 0, 0

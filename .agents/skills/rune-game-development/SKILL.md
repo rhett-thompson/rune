@@ -62,6 +62,10 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   Use `--dry-run` to validate the planned content. Publishing validates staged
   references and native dependencies before producing a fresh folder/archive.
   Check the documented host/ABI/runtime requirements and test the extracted game.
+- For Steam achievements, use the optional `rune:steamworks` package.
+  Initialize before graphics startup, pump from the frame loop, and keep the
+  App ID and achievement conditions in the game. See the project workflow
+  reference and `docs/steamworks.md` for runtime and depot staging details.
 - When game code needs named asset paths, use the optional `rune:assetcatalog`
   package. Open the catalog explicitly, call `load(catalog, key)`, and pass the
   returned project-relative path to existing loaders. Keep authored JSON paths
@@ -138,9 +142,14 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   as appropriate. Use Rune's camera helper for custom Camera2D drawing;
   initialize and dispose optional UI/3D resources at the appropriate system
   lifecycle boundaries.
+- For a standalone desktop utility that needs only Rune UI, follow
+  `tools/todoodoo/` and the custom raylib loop in the rendering reference.
 - Use `ui.button` with `icon` and `icon_size` for clickable images with normal
-  focus and pointer behavior. See the rendering reference for layout and texture
-  lifetime.
+  focus and pointer behavior. Use `ui.dropdown` with `icons` and `icon_size` to
+  show images beside option labels. See the rendering reference for layout and
+  texture lifetime.
+- Use `ui.focus_widget` during a layout to route custom navigation to an enabled
+  widget and reveal it within its scroll panels.
 - Use `ecs.OrbitCamera3D` for reusable 3D orbit navigation. Tool viewports can
   supply resolved input from `ui_update` for navigation while paused; the host
   owns focus and drag capture. Keep framing targets and level interpretation in
@@ -167,6 +176,8 @@ For model-wide slot or mesh material defaults, use the sidecar described in
 - Use `MeshRenderer.color_overlay` or `ModelRenderer.color_overlay` for
   per-entity color feedback that preserves authored materials and opacity.
   See [renderer color overlays](references/rendering-ui-audio.md#renderer-color-overlays).
+- Set `Scene_Color_Overlay.opacity` to fade an entire foreground render view
+  during composition. See [foreground render views](references/rendering-ui-audio.md#foreground-render-views).
 - Use asset-manager material previews for live material authoring; they update
   existing renderer caches without changing files. Clone borrowed material data,
   save JSON through the tool, and clear previews when live authoring ends. See

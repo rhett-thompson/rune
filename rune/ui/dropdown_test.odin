@@ -10,12 +10,12 @@ Dropdown_Test_Options :: []string{"First","Second","Third","Fourth","Fifth","Six
 dropdown_test_measure :: proc(text:string,size,spacing:f32) -> [2]f32 {return {f32(len(text))*size*0.5,size}}
 
 dropdown_test_layout :: proc(ctx:^Context,state:^Dropdown,selection:^int,controls:Inputs={},options:[]string=Dropdown_Test_Options,enabled:bool=true,
-	size:[2]f32={400,400},top:f32=20,nested:bool=false) -> (changed,action:bool) {
+	size:[2]f32={400,400},top:f32=20,nested:bool=false,icons:[]rl.Texture2D=nil,align_left:bool=false) -> (changed,action:bool) {
 	assert(begin(ctx,size,controls,1.0/60))
 	panel(ctx,"root",{layout={sizing={width=grow({}),height=grow({})},layoutDirection=.TopToBottom,padding=padding(20),childGap=8}})
 	panel(ctx,"spacer",{layout={sizing={width=grow({}),height=fixed(top)}}});end_panel(ctx)
 	if nested {scroll_panel(ctx,"outer",{layout={sizing={width=grow({}),height=fixed(80)},layoutDirection=.TopToBottom,childGap=8}},false,true)}
-	changed=dropdown(ctx,"choice",state,selection,options,enabled,120)
+	changed=dropdown(ctx,"choice",state,selection,options,enabled,120,icons=icons,icon_size={16,16},align_left=align_left)
 	action=button(ctx,"action","Action")
 	if nested {end_panel(ctx)}
 	panel(ctx,"footer_spacer",{layout={sizing={width=grow({}),height=fixed(100)}}});end_panel(ctx)
@@ -81,6 +81,97 @@ dropdown_nested_scroll_popup_draws_and_selects_beyond_parent_clip :: proc(t:^tes
 	dropdown_test_layout(&ctx,&state,&selection,{pointer=point,pointer_down=true},nested=true)
 	changed,action:=dropdown_test_layout(&ctx,&state,&selection,{pointer=point},nested=true)
 	testing.expect(t,changed && selection==2 && !state.open && !action,"A visible popup option remains clickable outside its original parent clip")
+}
+
+@(test)
+dropdown_icons_follow_selection_and_share_option_input :: proc(t:^testing.T) {
+	ctx:Context
+	if !testing.expect(t,init(&ctx,measure=dropdown_test_measure)) {return}
+	defer destroy(&ctx)
+	ctx.style.height=38
+	state:Dropdown;selection:=0
+	icons:=[]rl.Texture2D{{id=1,width=24,height=24},{id=2,width=24,height=24}}
+	dropdown_test_layout(&ctx,&state,&selection,icons=icons)
+	testing.expect(t,len(ctx.previous_widgets)==3 && focused(&ctx,"choice"),"An icon adds no focus stop")
+	dropdown_test_layout(&ctx,&state,&selection,{activate=true},icons=icons)
+	dropdown_test_layout(&ctx,&state,&selection,icons=icons)
+	trigger,trigger_found:=bounds(&ctx,"choice")
+	row,row_found:=bounds(&ctx,"choice_option_1")
+	if !testing.expect(t,state.open && trigger_found && row_found) {return}
+	trigger_icon,option_icon:clay.BoundingBox
+	image_count:=0
+	for command in ctx.commands.internalArray[:ctx.commands.length] {
+		if command.commandType!=.Image {continue}
+		image_count+=1
+		box:=command.boundingBox
+		texture:=cast(^rl.Texture2D)command.renderData.image.imageData
+		if texture.id==1 && box.y>=trigger.y && box.y+box.height<=trigger.y+trigger.height {trigger_icon=box}
+		if texture.id==2 && box.y>=row.y && box.y+box.height<=row.y+row.height {option_icon=box}
+	}
+	if !testing.expect(t,image_count==3 && trigger_icon.width==16 && option_icon.width==16,
+		"The trigger and two matching rows have icons, and remaining rows display text") {return}
+	point:=[2]f32{option_icon.x+8,option_icon.y+8}
+	dropdown_test_layout(&ctx,&state,&selection,{pointer=point,pointer_down=true},icons=icons)
+	changed,action:=dropdown_test_layout(&ctx,&state,&selection,{pointer=point},icons=icons)
+	testing.expect(t,changed && selection==1 && !state.open && !action && focused(&ctx,"choice"),"Selecting the image chooses its option")
+	dropdown_test_layout(&ctx,&state,&selection,{pointer=point},icons=icons)
+	image_count=0
+	for command in ctx.commands.internalArray[:ctx.commands.length] {
+		if command.commandType!=.Image {continue}
+		image_count+=1
+		texture:=cast(^rl.Texture2D)command.renderData.image.imageData
+		testing.expect(t,texture.id==2,"The closed trigger shows the newly equipped icon")
+	}
+	testing.expect(t,image_count==1)
+	selection=-1
+	dropdown_test_layout(&ctx,&state,&selection,icons=icons)
+	for command in ctx.commands.internalArray[:ctx.commands.length] {
+		testing.expect(t,command.commandType!=.Image,"An invalid selection has no trigger icon")
+	}
+}
+
+@(test)
+dropdown_left_aligned_icons_and_labels_share_columns :: proc(t:^testing.T) {
+	ctx:Context
+	if !testing.expect(t,init(&ctx,measure=dropdown_test_measure)) {return}
+	defer destroy(&ctx)
+	ctx.style.height=32
+	state:Dropdown;selection:=0
+	options:=[]string{"First","Longest","Empty"}
+	icons:=[]rl.Texture2D{{id=1,width=24,height=24},{id=2,width=24,height=24}}
+	dropdown_test_layout(&ctx,&state,&selection,options=options,icons=icons,align_left=true)
+	dropdown_test_layout(&ctx,&state,&selection,{activate=true},options=options,icons=icons,align_left=true)
+	dropdown_test_layout(&ctx,&state,&selection,options=options,icons=icons,align_left=true)
+	trigger,found:=bounds(&ctx,"choice")
+	if !testing.expect(t,found && state.open) {return}
+	icon_x:=trigger.x+BUTTON_PADDING
+	label_x:=icon_x+16+6
+	icon_count,label_count:=0,0
+	last_icon:clay.BoundingBox
+	for command in ctx.commands.internalArray[:ctx.commands.length] {
+		box:=command.boundingBox
+		#partial switch command.commandType {
+		case .Image:
+			icon_count+=1
+			testing.expect(t,math.abs(box.x-icon_x)<0.01,"Trigger and row icons share the same left edge")
+			texture:=cast(^rl.Texture2D)command.renderData.image.imageData
+			if texture.id==2 {last_icon=box}
+		case .Text:
+			value:=command.renderData.text.stringContents
+			name:=string(value.chars[:value.length])
+			if name!="Empty" && name!="First" && name!="Longest" && box.y>=trigger.y+trigger.height {continue}
+			label_count+=1
+			testing.expect(t,math.abs(box.x-label_x)<0.01,"Labels align even when an option has no image")
+		}
+	}
+	if !testing.expect(t,icon_count==3 && label_count==4 && last_icon.width==16) {return}
+	point:=[2]f32{last_icon.x+8,last_icon.y+8}
+	viewport,viewport_found:=bounds(&ctx,"choice_options")
+	clip:=clay.BoundingBox{viewport.x,viewport.y,viewport.width,viewport.height}
+	if !testing.expect(t,viewport_found && scroll_contains(clip,point),"The pointer lands on an icon inside the popup's viewport") {return}
+	dropdown_test_layout(&ctx,&state,&selection,{pointer=point,pointer_down=true},options=options,icons=icons,align_left=true)
+	changed,action:=dropdown_test_layout(&ctx,&state,&selection,{pointer=point},options=options,icons=icons,align_left=true)
+	testing.expect(t,changed && selection==1 && !state.open && !action && focused(&ctx,"choice"),"Clicking the aligned icon selects its row")
 }
 
 @(test)

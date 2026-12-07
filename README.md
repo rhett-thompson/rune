@@ -306,6 +306,10 @@ to validate the package plan before building the game.
 See [publishing configuration and build](docs/publishing.md#publishing-configuration-and-build)
 for platform prerequisites, Linux compatibility limits, and output options.
 
+Games can opt into Steam achievements using the runtime-loaded
+`rune:steamworks` package. The game owns its App ID, achievement definitions,
+and Steam depot staging. [Steamworks setup](docs/steamworks.md)
+
 Existing games keep their copied entry points and build helpers. Adopt
 `rune.init_project()` and compare both helpers with the current template to use
 this workflow. Explicit `rune.init(path)` still resolves relative paths from the
@@ -646,6 +650,10 @@ resizable pause-menu example:
 odin build examples/clay_ui -o:none -linker:msvc -collection:rune=rune -out:build/clay_ui.exe
 ./build/clay_ui.exe
 ```
+
+[Todoodoo](tools/todoodoo/README.md) is a standalone task board that uses Rune UI
+for text entry, status picking, and scrollable drag-and-drop columns. It runs
+from one executable and stores its tasks in a plain text file.
 
 ## Entity activation, shapes, and lifetimes
 

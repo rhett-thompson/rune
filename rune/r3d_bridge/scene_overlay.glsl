@@ -5,6 +5,7 @@ uniform sampler2D u_overlay_emission;
 uniform vec4 u_overlay_uv; // scale.xy, bottom-left offset.zw
 uniform float u_overlay_energy;
 uniform int u_overlay_linear;
+uniform float u_overlay_opacity;
 
 vec3 overlayLinear(vec3 color) {
     return u_overlay_linear != 0 ? color : pow(max(color,vec3(0.0)),vec3(2.2));
@@ -19,6 +20,6 @@ void fragment() {
     // Decode before compositing, preserving premultiplied coverage. Additive
     // pixels with zero alpha still contribute light without hiding the scene.
     vec3 diffuse=color.a>0.00001 ? overlayLinear(color.rgb/color.a)*color.a : overlayLinear(color.rgb);
-    COLOR=COLOR*(1.0-color.a)+diffuse;
-    if(u_overlay_energy>0.0) COLOR+=overlayLinear(texture(u_overlay_emission,uv).rgb)*u_overlay_energy;
+    if(u_overlay_energy>0.0) diffuse+=overlayLinear(texture(u_overlay_emission,uv).rgb)*u_overlay_energy;
+    COLOR=COLOR*(1.0-color.a*u_overlay_opacity)+diffuse*u_overlay_opacity;
 }

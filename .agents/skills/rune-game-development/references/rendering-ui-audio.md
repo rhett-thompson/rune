@@ -111,6 +111,13 @@ to each batch, is reserved on the owner before dispatch, appears in renderer
 memory estimates, and is released at shutdown. Direct CPU helper users also
 delete `Particle_Billboard_Batch.sort_scratch` with their other prepared arrays.
 
+## Foreground render views
+
+Set `Scene_Color_Overlay.opacity` on the layer returned by `render_view_3d`
+to fade its coverage, color, and emission together during composition. Use
+values from 0 (hidden) to 1 (full opacity). Omission keeps full opacity.
+See `docs/overlays-3d.md` for setup and texture ownership.
+
 ## Filtered scene depth
 
 `r3d_bridge.draw_scene_with_filtered_depth(ctx, world, assets, settings, filter)`
@@ -552,9 +559,24 @@ outside camera modes. Use stable unique widget IDs. Custom loops call
 layout and drawing; the low-level callback `run` overload does not dispatch
 registered systems. See `rune/ui/input.odin` for mapped or synthetic inputs.
 
+For a UI-only desktop utility, `tools/todoodoo` uses `rune:ui` in a raylib loop.
+Sample raw input into `ui.Inputs`, then call `ui.begin`, build the layout,
+call `ui.finish`, and draw between raylib's `BeginDrawing` and `EndDrawing`.
+Implement task drag capture in the application. `ui.bounds` returns boxes from
+the last completed layout, so intersect card hit tests with the containing
+scroll viewport. The standalone builders in `tools/todoodoo` link static raylib
+and Clay on Windows AMD64 and Linux AMD64. Both builds were verified with the
+pinned Rune toolchain, with Linux built under Ubuntu 24.04 WSL.
+For light and dark themes, Todoodoo resolves the palette before layout and
+uses it for `ui.Style`, custom panels, and the raylib background and drag
+preview. The task file owns the theme override and the application applies the
+resolved palette to the native title bar on Windows.
+
 Use `ui.scroll_panel` for long control lists. Explicit next/previous navigation
-reveals focused widgets inside their containing scroll panels, including nested
-viewports; idle focus preserves mouse-wheel scroll positions. The context input
+and `ui.focus_widget(ctx, id)` reveal the focused widget inside its scroll panels,
+including nested viewports. Call `ui.focus_widget` during the layout for custom
+navigation. Blocked input leaves focus in place. Idle focus preserves
+mouse-wheel scroll positions. The context input
 overload above adds controller left-stick navigation and repeat to mapped D-pad
 and keyboard actions.
 
@@ -563,6 +585,12 @@ Use empty text for an image-only button. `icon_above = true` stacks the image an
 label. Give the button enough `style.height` for both and keep the texture valid
 through `ui.draw`. The image shares the button's pointer target and focus. See
 `docs/ui.md`.
+
+For icon pickers, pass `icons` and `icon_size` to `ui.dropdown`. Match texture
+indices to the labels. The selected icon also appears on the trigger, and
+options with missing icons display text alone. Keep the textures valid through
+`ui.draw`. Set `align_left = true` to align the trigger and option icons and
+labels in columns, including rows without an icon.
 
 `ui.slider` highlights pointer hover, keyboard/controller focus, and dragging
 while enabled and unblocked. Its fill and outline use `style.text`, preserving

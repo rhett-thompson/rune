@@ -14,6 +14,7 @@ Scene_Color_Overlay :: struct {
 	color, emission: rl.Texture2D,
 	emission_energy: f32,
 	linear_color: bool,
+	opacity: Maybe(f32), // Nil uses full opacity. Scales coverage and radiance together.
 }
 
 // Called once per valid scene draw, before R3D_Begin. Finish all raylib texture
@@ -42,6 +43,10 @@ prepare_scene_overlay :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, set
 	if framebuffer[0]<=0 || framebuffer[1]<=0 {return false}
 	layer:=settings.scene_overlay(settings.scene_overlay_data,framebuffer)
 	if !scene_overlay_texture_valid(layer.color) {return false}
+	opacity:=layer.opacity.(f32) or_else 1
+	if math.is_nan(opacity) || math.is_inf(opacity) {opacity=1}
+	opacity=clamp(opacity,0,1)
+	if opacity==0 {return false}
 	if !ctx.scene_overlay_attempted {
 		ctx.scene_overlay_attempted=true
 		source :: #load("scene_overlay.glsl",string)
@@ -64,5 +69,6 @@ prepare_scene_overlay :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, set
 	r3d.SetScreenShaderUniform(ctx.scene_overlay_shader,"u_overlay_uv",&uv)
 	r3d.SetScreenShaderUniform(ctx.scene_overlay_shader,"u_overlay_energy",&energy)
 	r3d.SetScreenShaderUniform(ctx.scene_overlay_shader,"u_overlay_linear",&linear)
+	r3d.SetScreenShaderUniform(ctx.scene_overlay_shader,"u_overlay_opacity",&opacity)
 	return true
 }

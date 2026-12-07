@@ -39,14 +39,41 @@ scroll_navigation_reveals_rows_in_both_directions_without_idle_snapback :: proc(
 	testing.expect(t,scroll_focus_test_visible(&ctx,"row_1","list"),"Explicit navigation resumes focus following after manual scrolling")
 }
 
-scroll_focus_test_footer_layout :: proc(ctx:^Context,controls:Inputs={}) {
+scroll_focus_test_footer_layout :: proc(ctx:^Context,controls:Inputs={},requested_focus:string="") {
 	assert(begin(ctx,{320,300},controls,1.0/60))
+	focus_widget(ctx,requested_focus)
 	panel(ctx,"root",{layout={sizing={width=grow({}),height=grow({})},layoutDirection=.TopToBottom,childGap=8}})
 	scroll_panel(ctx,"list",{layout={sizing={width=fixed(220),height=fixed(100)},layoutDirection=.TopToBottom}},false,true)
 	scroll_test_rows(ctx,20)
 	end_panel(ctx)
 	button(ctx,"footer_apply","Apply")
+	button(ctx,"footer_disabled","Disabled",enabled=false)
 	end_panel(ctx);assert(finish(ctx))
+}
+
+@(test)
+programmatic_focus_reveals_enabled_widgets_and_respects_blocked_input :: proc(t:^testing.T) {
+	ctx:Context
+	if !testing.expect(t,init(&ctx,measure=scroll_test_measure)) {return}
+	defer destroy(&ctx)
+	ctx.style.height=30
+	scroll_focus_test_footer_layout(&ctx)
+	if !testing.expect(t,!scroll_focus_test_visible(&ctx,"row_19","list")) {return}
+	scroll_focus_test_footer_layout(&ctx,requested_focus="row_19")
+	scroll_focus_test_footer_layout(&ctx)
+	testing.expect(t,focused(&ctx,"row_19") && scroll_focus_test_visible(&ctx,"row_19","list"),
+		"Custom focus can select an enabled row before its declaration and reveal it")
+	before:=scroll_test_data(&ctx).position
+	scroll_focus_test_footer_layout(&ctx,{blocked=true},requested_focus="row_0")
+	testing.expect(t,focused(&ctx,"row_19") && scroll_test_data(&ctx).position==before,
+		"Blocked input preserves both focus and scroll position")
+	focus_widget(&ctx,"row_0")
+	testing.expect(t,focused(&ctx,"row_19"),"Focus requests outside a layout have no effect")
+	for invalid in ([2]string{"missing","footer_disabled"}) {
+		scroll_focus_test_footer_layout(&ctx,requested_focus="footer_apply")
+		scroll_focus_test_footer_layout(&ctx,requested_focus=invalid)
+		testing.expect(t,focused(&ctx,"row_0"),"Finish falls back to an enabled widget for an invalid request")
+	}
 }
 
 @(test)

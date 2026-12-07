@@ -127,12 +127,13 @@ the simulation pause condition, then call `ui.draw` during drawing.
 | `ui.scroll_panel(ctx, id, declaration, horizontal = false, vertical = true)` | Open a clipped viewport with automatic draggable scrollbars; close with `end_panel`. |
 | `ui.label(ctx, text, color, size = 0)` | Wrapped text; zero size uses the context style. |
 | `ui.button(ctx, id, text, enabled = true, icon = {}, icon_size = {}, icon_above = false)` | True on pointer release inside the pressed button or focused accept. Can display a borrowed texture. |
-| `ui.dropdown(ctx, id, &state, &selected, options, enabled = true, height = 240)` | Floating, scrollable option picker; returns true when the zero-based selection changes. |
+| `ui.dropdown(ctx, id, &state, &selected, options, enabled = true, height = 240, icons = nil, icon_size = {}, align_left = false)` | Floating, scrollable option picker with optional icons. Returns true when the zero-based selection changes. |
 | `ui.slider(ctx, id, &value, min, max, step = 0.05, enabled = true)` | A bar slider; returns true when value changes. Left/right uses `step`; pointer dragging is continuous. Focus, hover, and dragging brighten the fill and outline, including at minimum and maximum values. |
 | `ui.text_input(ctx, id, &field, enabled = true)` | Single-line UTF-8 field; returns `changed`, `committed`, and `canceled`. Click or focused accept activates editing. |
 | `ui.text_area(ctx, id, &area, enabled = true, height = 160, wrap = false)` | Multiline UTF-8 editing with optional word wrap. Enter inserts a newline, Ctrl+Enter commits, and Escape cancels. |
 | `ui.image(ctx, id, texture, size, tint)` | A borrowed texture stretched to a rectangle. |
 | `ui.focused(ctx, id)` / `ui.reset_focus(ctx)` | Inspect focus or reset it to the first enabled control on the next build. |
+| `ui.focus_widget(ctx, id)` | Request focus during a build and reveal the widget in its scroll panels. |
 | `ui.bounds(ctx, id)` | Bounds and a found flag from the last completed layout, for tools/tests. |
 
 Use stable, unique IDs across panels and controls. Focus follows enabled controls
@@ -141,6 +142,11 @@ pointer does not override keyboard focus. Disabled controls cannot activate and
 are skipped in navigation. A press captures its widget until release; releasing
 outside a button cancels its activation. Sliders keep dragging outside their
 bounds and clamp to their range.
+
+Call `ui.focus_widget(ctx, id)` between `ui.begin` and `ui.finish` to route
+custom navigation to a widget. Blocked input leaves focus where it is. At
+`ui.finish`, Rune checks that the target was declared and enabled. If the target
+is absent or disabled, focus falls back to the first enabled widget.
 
 Pass a texture and positive `icon_size` in UI pixels to draw an image within the
 button. Leave `text` empty for an image-only button. The image sits beside the
@@ -154,6 +160,15 @@ the selected `int` and `[]string` options in application storage. The control
 borrows options only during layout. A valid selection displays its option; an
 invalid index displays "Select..." until a choice is committed. Empty or disabled
 pickers cannot open and leave the selected value untouched.
+
+Pass `icons` as a slice of textures indexed alongside `options` and set
+`icon_size` in UI pixels. The selected icon appears beside the trigger label,
+and other icons appear beside their option labels in the popup. Options with
+missing or zero texture handles display text alone. Each icon shares focus and
+pointer activation with its button. Keep the textures valid through `ui.draw`.
+Set `align_left = true` to left-align the trigger and option contents. With an
+icon slice, the trigger and rows share icon and label columns. Entries without
+an image reserve the same icon space.
 
 Click or focused accept opens a floating list anchored to the trigger. The list
 matches its width, opens above when space below is limited, and has a bounded
@@ -273,8 +288,8 @@ active drag. `ui.reset_focus` also cancels dragging. Scrollbar presses and relea
 are consumed before buttons or sliders, without changing keyboard focus.
 
 The wrapper applies Clay's stored scroll position. Keyboard and controller
-next/previous navigation scroll the focused widget into view within its containing
-scroll panels; the following layout applies the updated offsets. Idle focus
+next/previous navigation and `ui.focus_widget` reveal the focused widget in its
+scroll panels. The following layout applies the updated offsets. Idle focus
 leaves wheel-scrolled positions unchanged. Direct Clay access is available through
 the vendored Odin package; do not call its `BeginLayout`/`EndLayout` inside a
 Rune-owned layout. The renderer

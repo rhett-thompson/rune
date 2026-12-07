@@ -61,8 +61,11 @@ occludes hidden emitters using its own depth.
 Texture ownership stays with the caller through `draw_scene_ex`. Color textures
 use premultiplied RGB with coverage alpha; `Overlay3D` captures this convention
 and `end_overlay_3d` presents it correctly. Additive particles contribute RGB
-without adding coverage. A zero/invalid color texture skips composition for the
-frame, so unloaded or hidden models cannot leave an earlier frame visible.
+without adding coverage. Set `Scene_Color_Overlay.opacity` from 0 to 1 to fade
+coverage, color and emission together after the layer is rendered. Omission
+keeps full opacity. Finite values are clamped to that range and non-finite
+values use full opacity. Zero opacity or an invalid color texture skips
+composition for the frame.
 The bridge maps sampling-lens crops back to the visible framebuffer; foreground
 projection remains stable during scene FOV changes and render-scale adjustments.
 
