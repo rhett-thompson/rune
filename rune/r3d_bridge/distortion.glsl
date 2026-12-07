@@ -1,5 +1,5 @@
-// Two ellipsoids per matrix: center/strength, inverse radius/phase. The native
-// user-uniform parser supports sixteen uniforms, but no uniform arrays.
+// Two ellipsoids per matrix: center/strength, inverse radius/packed phase.
+// The native user-uniform parser supports sixteen uniforms, but no uniform arrays.
 uniform mat4 u_volumes0;
 uniform mat4 u_volumes1;
 uniform mat4 u_volumes2;
@@ -47,6 +47,7 @@ void fragment() {
     float sceneDistance=FetchDepth(PIXCOORD)/forward;
     vec2 total=vec2(0.0);
     float foregroundDepth=0.0;
+    float maxDisplacementPixels=4.0;
     for(int i=0;i<32;i++) {
         mat4 pair=distortionPair(i/2);
         vec4 center=pair[(i%2)*2];
@@ -78,7 +79,8 @@ void fragment() {
         vec3 q=o+d*sampleDistance;
         float envelope=1.0-smoothstep(0.05,1.0,dot(q,q));
         envelope*=envelope*clamp((end-entry)/max(exit-entry,0.0001),0.0,1.0);
-        float phase=shape.w;
+        float displacementLimit=floor((shape.w+8.0)/16.0);
+        float phase=shape.w-16.0*displacementLimit;
         vec2 wave=vec2(sin(q.y*14.0-phase*2.0+sin(q.z*6.0+phase)),
                        sin(q.y*11.0-phase+sin(q.x*7.0-phase*2.0)))*0.72;
         float distanceScale=PROJECTION_MODE==1 ? 1.0 : max(sampleDistance*forward,NEAR_PLANE);
@@ -91,10 +93,11 @@ void fragment() {
         if(SampleDepth(candidate)+0.001<entryDepth) continue;
         total+=offset;
         foregroundDepth=max(foregroundDepth,entryDepth);
+        maxDisplacementPixels=max(maxDisplacementPixels,displacementLimit);
     }
-    // Keep overlapping fields subtle and the depth guard local to the footprint.
+    // Only fields that contribute at this pixel can raise the default limit.
     vec2 pixels=total/TEXEL_SIZE;
-    total*=min(1.0,4.0/max(length(pixels),0.0001));
+    total*=min(1.0,maxDisplacementPixels/max(length(pixels),0.0001));
     vec2 displaced=clamp(TEXCOORD+total,TEXEL_SIZE*0.5,vec2(1.0)-TEXEL_SIZE*0.5);
     if(dot(total,total)>0.0 && SampleDepth(displaced)+0.001>=foregroundDepth) COLOR=SampleColor(displaced);
 }

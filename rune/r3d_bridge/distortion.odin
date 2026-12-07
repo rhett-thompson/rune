@@ -13,6 +13,8 @@ Distortion_Volume :: struct {
 	position, radius: [3]f32,
 	strength: f32,
 	phase: f32,
+	// Contributing volumes can raise the composite displacement limit above 4 pixels.
+	max_displacement_pixels: u8,
 }
 
 Max_Distortion_Volumes :: 32
@@ -66,6 +68,8 @@ select_distortion_volumes :: proc(volumes: []Distortion_Volume, camera: rl.Camer
 
 // R3D's custom parser has sixteen uniforms and does not support arrays. Each
 // mat4 carries two volumes in consecutive vec4 columns, without matrix math.
+// Store the displacement limit in 16-wide phase bands since the wrapped
+// phase stays within +/-2*pi. Zero preserves the original phase encoding.
 pack_distortion_volumes :: proc(volumes: []Distortion_Volume, time: f32) -> (packed: [16][4][4]f32) {
 	clock:=time
 	if math.is_nan(clock) || math.is_inf(clock) {clock=0}
@@ -73,7 +77,7 @@ pack_distortion_volumes :: proc(volumes: []Distortion_Volume, time: f32) -> (pac
 		if index>=Max_Distortion_Volumes {break}
 		_,valid:=distortion_volume_bounds(v)
 		if !valid {continue}
-		phase:=f32(math.mod(f64(v.phase)+f64(clock)*2,2*math.PI))
+		phase:=f32(math.mod(f64(v.phase)+f64(clock)*2,2*math.PI))+16*f32(v.max_displacement_pixels)
 		column:=(index%2)*2
 		packed[index/2][column]={v.position[0],v.position[1],v.position[2],v.strength}
 		packed[index/2][column+1]={1/v.radius[0],1/v.radius[1],1/v.radius[2],phase}

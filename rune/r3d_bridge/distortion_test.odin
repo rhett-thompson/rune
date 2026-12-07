@@ -52,6 +52,23 @@ distortion_packing_preserves_all_slots_and_simulation_clock :: proc(t: ^testing.
 }
 
 @(test)
+distortion_packing_preserves_phase_with_an_opt_in_displacement_limit :: proc(t: ^testing.T) {
+	volumes:=[3]Distortion_Volume{
+		{radius={1,1,1},strength=0.3,phase=-6.25},
+		{radius={1,1,1},strength=0.3,phase=-6.25,max_displacement_pixels=16},
+		{radius={1,1,1},strength=0.3,phase=6.25,max_displacement_pixels=255},
+	}
+	packed:=pack_distortion_volumes(volumes[:],0)
+	testing.expect(t,packed[0][1].w==volumes[0].phase,"default volumes keep their original phase encoding")
+	for v,index in volumes {
+		encoded:=packed[index/2][1+(index%2)*2].w
+		limit:=math.floor((encoded+8)/16)
+		testing.expect(t,limit==f32(v.max_displacement_pixels) && abs(encoded-16*limit-v.phase)<0.00025,
+			"the packed cap remains separate from the wrapped phase at both ends of its range")
+	}
+}
+
+@(test)
 distortion_uniform_prefix_terminates_shrinking_volume_lists :: proc(t: ^testing.T) {
 	volumes: [Max_Distortion_Volumes]Distortion_Volume
 	for &v,i in volumes {v={position={f32(i),2,3},radius={1,1,1},strength=0.005}}

@@ -111,6 +111,15 @@ to each batch, is reserved on the owner before dispatch, appears in renderer
 memory estimates, and is released at shutdown. Direct CPU helper users also
 delete `Particle_Billboard_Batch.sort_scratch` with their other prepared arrays.
 
+## Distortion volumes
+
+Pass world-space ellipsoids through `Scene3D_Settings.distortion_volumes` and
+keep the slice alive through the draw. `Distortion_Volume.strength` is a
+world-space displacement. The pass caps the combined displacement at four
+internal render pixels by default. Set `max_displacement_pixels` above four for
+a stronger effect. The higher limit applies where that volume contributes after
+depth checks. See `rune/r3d_bridge/distortion.odin` and `distortion.glsl`.
+
 ## Foreground render views
 
 Set `Scene_Color_Overlay.opacity` on the layer returned by `render_view_3d`
