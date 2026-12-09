@@ -6,6 +6,7 @@ import rl "vendor:raylib"
 // Activity describes this physical input sample, independently of mappings and
 // modal capture. It does not choose a preferred device or change cursor policy.
 Device_Activity :: struct {
+	keyboard_pressed: bool,
 	mouse_moved: bool,
 	mouse_button_or_wheel: bool,
 	gamepad: bool,
@@ -18,6 +19,7 @@ Device_Activity_Pad_Sample :: struct {
 }
 
 Device_Activity_Sample :: struct {
+	keyboard_pressed: bool,
 	mouse_delta: [2]f32,
 	mouse_wheel: [2]f32,
 	mouse_button_edge: bool,
@@ -42,6 +44,7 @@ Device_Activity_Stick_Change :: f32(0.05)
 // a baseline; disconnect clears it without manufacturing a release gesture.
 device_activity_tick :: proc(state: ^Device_Activity_State, sample: Device_Activity_Sample) -> Device_Activity {
 	result := Device_Activity{
+		keyboard_pressed = sample.keyboard_pressed,
 		mouse_moved = device_activity_nonzero(sample.mouse_delta),
 		mouse_button_or_wheel = sample.mouse_button_edge || device_activity_nonzero(sample.mouse_wheel),
 	}
@@ -93,6 +96,10 @@ device_activity_stick :: proc(raw: f32) -> (value: f32, valid: bool) {
 @(private)
 sample_device_activity :: proc(input: ^Input, mouse_delta, mouse_wheel: rl.Vector2) {
 	sample := Device_Activity_Sample{mouse_delta=mouse_delta, mouse_wheel=mouse_wheel}
+	// Leave the key queue available to text and binding capture widgets.
+	for key in rl.KeyboardKey {
+		if key != .KEY_NULL && rl.IsKeyPressed(key) {sample.keyboard_pressed = true; break}
+	}
 	for button in rl.MouseButton {
 		sample.mouse_button_edge ||= rl.IsMouseButtonPressed(button) || rl.IsMouseButtonReleased(button)
 	}

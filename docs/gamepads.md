@@ -83,8 +83,10 @@ changes emit immediately. At most one repeat occurs per sample.
 ## Device activity and cursor visibility
 
 `input.update` fills `controls.activity` each frame, independently of action
-mappings and `input.capture`. Its `mouse_moved`, `mouse_button_or_wheel`, and
-`gamepad` flags describe physical activity, including pads 0–3 used by menus.
+mappings and `input.capture`. Its `keyboard_pressed`, `mouse_moved`,
+`mouse_button_or_wheel`, and `gamepad` flags describe physical activity, including
+pads 0–3 used by menus. Keyboard activity reports new presses and leaves the
+key queue available to text and rebinding widgets.
 Gamepad buttons use press/release edges, including digital trigger buttons, so
 signed analog triggers resting at -1 do not count as activity. Sticks use a 0.2
 deadzone and meaningful changes; drift and a stationary hold do not claim

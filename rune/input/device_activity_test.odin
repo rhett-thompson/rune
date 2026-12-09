@@ -61,18 +61,20 @@ device_activity_button_edges_start_after_connection_and_reconnection :: proc(t: 
 }
 
 @(test)
-device_activity_mouse_and_button_edges_remain_independent_of_capture :: proc(t: ^testing.T) {
+device_activity_key_mouse_and_button_edges_remain_independent_of_capture :: proc(t: ^testing.T) {
 	controls := Input{captured=true}
 	sample: Device_Activity_Sample
 	sample.pads[2].available = true
 	testing.expect(t, device_activity_tick(&controls.activity_state,sample)==Device_Activity{}, "connect the controller before testing live input edges")
+	sample.keyboard_pressed = true
 	sample.mouse_delta = {2,-1}
 	sample.mouse_wheel = {1,0}
 	sample.mouse_button_edge = true
 	sample.pads[2].button_edge = true
 	controls.activity = device_activity_tick(&controls.activity_state,sample)
-	testing.expect(t, controls.captured && controls.activity==Device_Activity{mouse_moved=true,mouse_button_or_wheel=true,gamepad=true},
+	testing.expect(t, controls.captured && controls.activity==Device_Activity{keyboard_pressed=true,mouse_moved=true,mouse_button_or_wheel=true,gamepad=true},
 		"activity reports all simultaneous devices without modal capture or mappings choosing a winner")
+	sample.keyboard_pressed = false
 	sample.mouse_delta = {}
 	sample.mouse_wheel = {}
 	sample.mouse_button_edge = false
