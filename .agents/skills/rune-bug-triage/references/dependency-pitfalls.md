@@ -1,9 +1,40 @@
 # Rune dependency pitfalls
 
-These observations were verified on 2026-10-16 against Rune through `861a3d4`.
+The original baseline was verified on 2026-10-16 against Rune through `861a3d4`.
 Recheck the current pin and implementation before applying them. Paths are
 relative to the Rune checkout; existing source and maintained docs take priority
 over this historical baseline.
+
+## High DPI in standalone desktop UI
+
+See `rune/ui/render.odin` and `docs/display.md` for Rune's side of the
+standalone UI behavior.
+
+- Rune enables `.WINDOW_HIGHDPI` for engine windows by default. A standalone
+  `rune:ui` loop owns raylib startup and needs to set the flag before
+  `rl.InitWindow`. In raylib 6's Windows/GLFW backend the flag enables the
+  monitor scaling hint. The UI draw pass uses logical units for layout,
+  pointer hits, and clipping on the default framebuffer. See
+  [GLFW initialization](https://github.com/raysan5/raylib/blob/6.0/src/platforms/rcore_desktop_glfw.c#L1356-L1372)
+  and [scissor setup](https://github.com/raysan5/raylib/blob/6.0/src/rcore.c#L1007-L1031).
+- Raylib 6 forwards `SetWindowMinSize` to GLFW unchanged. Win32 and X11 apply
+  that limit in client pixels. A UI that needs a logical minimum converts it
+  using the content scale and updates it when the scale changes. See
+  [raylib's window limits](https://github.com/raysan5/raylib/blob/6.0/src/platforms/rcore_desktop_glfw.c#L627-L637),
+  [GLFW's Win32 sizing](https://github.com/raysan5/raylib/blob/6.0/src/external/glfw/src/win32_window.c#L1009-L1030),
+  and [GLFW's X11 sizing](https://github.com/raysan5/raylib/blob/6.0/src/external/glfw/src/x11_window.c#L251-L294).
+
+Standalone Rune UI testing on 2026-12-09 used pinned Odin `84bc3fc` and static
+raylib 6/GLFW. At 175% scaling on Windows AMD64, a `960x610` logical startup
+size produced a `1680x1067` physical client area with `.WINDOW_HIGHDPI` and
+`960x610` without it. Both windows reported per-monitor v2 DPI awareness. With
+the flag enabled, the `720x400` logical minimum gave a `1260x700` physical
+minimum. Window-targeted mouse and pixel checks covered pointer interaction,
+scrolling, and clipping.
+
+On Ubuntu 24.04.3 under WSL2, the same logical sizes produced a `1200x762`
+initial window and a `900x500` minimum in `WM_NORMAL_HINTS`. The isolated Xvfb
+display used software GLX and `Xft.dpi: 120` (125% scaling).
 
 ## High DPI and Camera2D
 

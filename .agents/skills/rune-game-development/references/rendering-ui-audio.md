@@ -568,9 +568,14 @@ outside camera modes. Use stable unique widget IDs. Custom loops call
 layout and drawing; the low-level callback `run` overload does not dispatch
 registered systems. See `rune/ui/input.odin` for mapped or synthetic inputs.
 
-For a UI-only desktop utility, run `rune:ui` in a raylib loop.
-Sample raw input into `ui.Inputs`, then call `ui.begin`, build the layout,
-call `ui.finish`, and draw between raylib's `BeginDrawing` and `EndDrawing`.
+For a UI-only desktop utility, run `rune:ui` in a raylib loop. Set
+`.WINDOW_HIGHDPI` before `rl.InitWindow` to opt into raylib's
+desktop scaling. Sample `GetMousePosition` into `ui.Inputs` and give `ui.begin`
+those inputs and the `GetScreenWidth/Height` dimensions. Use those same logical
+units for custom controls and pointer hit tests. Finish layout with `ui.finish`
+and draw between raylib's `BeginDrawing` and `EndDrawing`. On Windows and
+Linux/X11, convert a logical minimum size to window pixels for
+`SetWindowMinSize` and refresh the limit when the window's content scale changes.
 Implement drag capture in the application. `ui.bounds` returns boxes from the
 last completed layout. For draggable rows, intersect hit tests with the
 containing scroll viewport and exclude interactive controls within the row.
