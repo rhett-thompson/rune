@@ -142,8 +142,8 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   as appropriate. Use Rune's camera helper for custom Camera2D drawing;
   initialize and dispose optional UI/3D resources at the appropriate system
   lifecycle boundaries.
-- For a standalone desktop utility that needs only Rune UI, follow
-  `tools/todoodoo/` and the custom raylib loop in the rendering reference.
+- For a standalone desktop utility that needs only Rune UI, see the custom
+  raylib loop in the rendering reference.
 - Use `ui.button` with `icon` and `icon_size` for clickable images with normal
   focus and pointer behavior. Use `ui.dropdown` with `icons` and `icon_size` to
   show images beside option labels. See the rendering reference for layout and

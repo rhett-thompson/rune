@@ -568,7 +568,7 @@ outside camera modes. Use stable unique widget IDs. Custom loops call
 layout and drawing; the low-level callback `run` overload does not dispatch
 registered systems. See `rune/ui/input.odin` for mapped or synthetic inputs.
 
-For a UI-only desktop utility, `tools/todoodoo` uses `rune:ui` in a raylib loop.
+For a UI-only desktop utility, run `rune:ui` in a raylib loop.
 Sample raw input into `ui.Inputs`, then call `ui.begin`, build the layout,
 call `ui.finish`, and draw between raylib's `BeginDrawing` and `EndDrawing`.
 Implement task drag capture in the application. `ui.bounds` returns boxes from
@@ -577,9 +577,9 @@ scroll viewport and exclude controls such as the row's completion button.
 Todoodoo draws the checkmark using a custom command passed to `ui.draw`.
 Its floating element inherits the row's scroll clip and passes pointer input
 through to the underlying `ui.button`.
-The standalone builders in `tools/todoodoo` link static raylib
-and Clay on Windows AMD64 and Linux AMD64. Both builds were verified with the
-pinned Rune toolchain, with Linux built under Ubuntu 24.04 WSL.
+Todoodoo links static raylib and Clay on Windows AMD64 and Linux AMD64. Both
+builds were verified with the pinned Rune toolchain, with Linux built under
+Ubuntu 24.04 WSL.
 For light and dark themes, Todoodoo resolves the palette before layout and
 uses it for `ui.Style`, custom panels, and the raylib background and drag
 preview. The task file owns the theme override and the application applies the

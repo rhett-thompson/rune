@@ -651,10 +651,6 @@ odin build examples/clay_ui -o:none -linker:msvc -collection:rune=rune -out:buil
 ./build/clay_ui.exe
 ```
 
-[Todoodoo](tools/todoodoo/README.md) is a standalone task list that uses Rune UI
-for inline editing, checkboxes, and a scrollable list with drag reordering. It runs
-from one executable and stores its tasks in a plain text file.
-
 ## Entity activation, shapes, and lifetimes
 
 Scene/prefab entities accept `"enabled": false`. `ecs.set_enabled` suspends an
