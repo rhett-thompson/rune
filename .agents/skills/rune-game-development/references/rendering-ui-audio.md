@@ -571,19 +571,14 @@ registered systems. See `rune/ui/input.odin` for mapped or synthetic inputs.
 For a UI-only desktop utility, run `rune:ui` in a raylib loop.
 Sample raw input into `ui.Inputs`, then call `ui.begin`, build the layout,
 call `ui.finish`, and draw between raylib's `BeginDrawing` and `EndDrawing`.
-Implement task drag capture in the application. `ui.bounds` returns boxes from
-the last completed layout, so intersect row hit tests with the containing
-scroll viewport and exclude controls such as the row's completion button.
-Todoodoo draws the checkmark using a custom command passed to `ui.draw`.
-Its floating element inherits the row's scroll clip and passes pointer input
+Implement drag capture in the application. `ui.bounds` returns boxes from the
+last completed layout. For draggable rows, intersect hit tests with the
+containing scroll viewport and exclude interactive controls within the row.
+To draw a custom icon over a button, pass a custom command to `ui.draw`.
+Give its floating element the row's scroll clip and pass pointer input
 through to the underlying `ui.button`.
-Todoodoo links static raylib and Clay on Windows AMD64 and Linux AMD64. Both
-builds were verified with the pinned Rune toolchain, with Linux built under
-Ubuntu 24.04 WSL.
-For light and dark themes, Todoodoo resolves the palette before layout and
-uses it for `ui.Style`, custom panels, and the raylib background and drag
-preview. The task file owns the theme override and the application applies the
-resolved palette to the native title bar on Windows.
+Resolve the theme palette before layout and use it consistently for `ui.Style`,
+custom panels, and raylib drawing.
 
 Use `ui.scroll_panel` for long control lists. Explicit next/previous navigation
 and `ui.focus_widget(ctx, id)` reveal the focused widget inside its scroll panels,
