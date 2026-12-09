@@ -8,37 +8,37 @@ THEME_NAMES := [Theme_Mode]string{.System = "System", .Light = "Light", .Dark = 
 
 Theme_Palette :: struct {
 	controls: ui.Style,
-	background, composer, lane, border, selected, danger: ui.Color,
+	background, composer, list, border, selected, danger: ui.Color,
+	card, card_hover, outline: ui.Color,
 	primary, primary_hover, primary_pressed, primary_text: ui.Color,
-	marker_ink, marker_surface: [Task_Status]ui.Color,
 }
 
 LIGHT_PALETTE := Theme_Palette{
 	controls = {
-		text = {31, 43, 36, 255}, muted = {88, 99, 89, 255}, surface = {255, 254, 250, 255},
-		hover = {234, 239, 229, 255}, pressed = {228, 240, 230, 255}, accent = {38, 106, 77, 255},
-		disabled = {229, 228, 220, 255},
+		text = {27, 27, 27, 255}, muted = {85, 88, 92, 255}, surface = {255, 255, 255, 255},
+		hover = {242, 243, 245, 255}, pressed = {231, 233, 236, 255}, accent = {0, 95, 184, 255},
+		disabled = {235, 236, 238, 255},
 	},
-	background = {245, 243, 237, 255}, composer = {233, 234, 225, 255}, lane = {236, 235, 227, 255},
-	border = {220, 220, 209, 255}, selected = {227, 239, 226, 255}, danger = {153, 58, 44, 255},
-	primary = {38, 106, 77, 255}, primary_hover = {31, 91, 65, 255},
-	primary_pressed = {25, 73, 52, 255}, primary_text = {255, 254, 250, 255},
-	marker_ink = {.New = {99, 70, 139, 255}, .In_Progress = {127, 87, 22, 255}, .Completed = {38, 106, 77, 255}},
-	marker_surface = {.New = {232, 224, 245, 255}, .In_Progress = {250, 232, 192, 255}, .Completed = {217, 237, 223, 255}},
+	background = {243, 243, 243, 255}, composer = {250, 250, 250, 255}, list = {248, 248, 248, 255},
+	border = {220, 221, 224, 255}, selected = {232, 243, 252, 255}, danger = {167, 46, 39, 255},
+	card = {255, 255, 255, 255}, card_hover = {243, 248, 253, 255},
+	outline = {135, 135, 135, 255},
+	primary = {0, 95, 184, 255}, primary_hover = {0, 84, 163, 255},
+	primary_pressed = {0, 69, 134, 255}, primary_text = {255, 255, 255, 255},
 }
 
 DARK_PALETTE := Theme_Palette{
 	controls = {
-		text = {231, 237, 232, 255}, muted = {167, 181, 172, 255}, surface = {39, 47, 42, 255},
-		hover = {55, 66, 59, 255}, pressed = {42, 66, 54, 255}, accent = {142, 218, 177, 255},
-		disabled = {42, 50, 45, 255},
+		text = {245, 245, 245, 255}, muted = {186, 186, 186, 255}, surface = {50, 50, 50, 255},
+		hover = {61, 61, 61, 255}, pressed = {42, 42, 42, 255}, accent = {117, 194, 255, 255},
+		disabled = {43, 43, 43, 255},
 	},
-	background = {20, 25, 22, 255}, composer = {31, 39, 34, 255}, lane = {27, 34, 30, 255},
-	border = {62, 73, 66, 255}, selected = {42, 66, 54, 255}, danger = {248, 157, 145, 255},
-	primary = {40, 113, 81, 255}, primary_hover = {45, 124, 89, 255},
-	primary_pressed = {33, 91, 66, 255}, primary_text = {250, 255, 251, 255},
-	marker_ink = {.New = {216, 192, 252, 255}, .In_Progress = {244, 201, 122, 255}, .Completed = {157, 220, 181, 255}},
-	marker_surface = {.New = {53, 42, 69, 255}, .In_Progress = {62, 49, 28, 255}, .Completed = {35, 66, 50, 255}},
+	background = {32, 32, 32, 255}, composer = {44, 44, 44, 255}, list = {39, 39, 39, 255},
+	border = {67, 67, 67, 255}, selected = {43, 57, 70, 255}, danger = {255, 168, 161, 255},
+	card = {48, 48, 48, 255}, card_hover = {56, 56, 56, 255},
+	outline = {131, 131, 131, 255},
+	primary = {117, 194, 255, 255}, primary_hover = {150, 208, 255, 255},
+	primary_pressed = {91, 172, 233, 255}, primary_text = {24, 24, 24, 255},
 }
 
 raylib_color :: proc(color: ui.Color) -> rl.Color {
@@ -51,6 +51,6 @@ refresh_theme :: proc(app: ^App) {
 	palette := &DARK_PALETTE if dark else &LIGHT_PALETTE
 	if app.palette != palette {
 		app.palette = palette
-		apply_native_window_theme(dark)
+		apply_native_window_theme(dark, palette)
 	}
 }

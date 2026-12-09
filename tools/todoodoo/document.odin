@@ -123,6 +123,18 @@ document_edit :: proc(doc: ^Task_Document, index: int, text: string, status: May
 	return document_commit(doc, lines)
 }
 
+document_complete :: proc(doc: ^Task_Document, index: int) -> os.Error {
+	if !document_task_index(doc, index) {return .Invalid_File}
+	return document_move_to(doc, index, index, .Completed)
+}
+
+document_reopen :: proc(doc: ^Task_Document, index: int) -> os.Error {
+	if !document_task_index(doc, index) || doc.lines[index].status != Task_Status.Completed {
+		return .Invalid_File
+	}
+	return document_move_to(doc, index, index, .New)
+}
+
 document_delete :: proc(doc: ^Task_Document, index: int) -> os.Error {
 	if !document_task_index(doc, index) {return .Invalid_File}
 	lines := make([]Document_Line, len(doc.lines) - 1)
@@ -147,7 +159,31 @@ document_move :: proc(doc: ^Task_Document, index: int, status: Task_Status, befo
 	} else if !document_task_index(doc, destination) || doc.lines[destination].status != status {
 		return .Invalid_File
 	}
+	return document_move_to(doc, index, destination, status)
+}
+
+// Reorder among active tasks. -1 inserts after the final active task.
+document_reorder :: proc(doc: ^Task_Document, index, before_index: int) -> os.Error {
+	if !document_task_index(doc, index) || !document_line_is_active(doc.lines[index]) {return .Invalid_File}
+	append_to_active := before_index == -1
+	destination := len(doc.lines) if append_to_active else before_index
+	if !append_to_active && (!document_task_index(doc, destination) || !document_line_is_active(doc.lines[destination])) {
+		return .Invalid_File
+	}
+	#reverse for line, i in doc.lines[:destination] {
+		if !document_line_is_active(line) {continue}
+		// Dropping in the same visible slot should leave intervening lines in place.
+		if i == index {return nil}
+		if append_to_active {destination = i + 1}
+		break
+	}
+	return document_move_to(doc, index, destination, doc.lines[index].status.?)
+}
+
+document_move_to :: proc(doc: ^Task_Document, index, destination: int, status: Task_Status) -> os.Error {
+	destination := destination
 	if destination > index {destination -= 1}
+	if destination == index && doc.lines[index].status == status {return nil}
 	lines := slice.clone(doc.lines[:])
 	defer delete(lines)
 	task := lines[index]
@@ -163,6 +199,10 @@ document_move :: proc(doc: ^Task_Document, index: int, status: Task_Status, befo
 
 document_task_index :: proc(doc: ^Task_Document, index: int) -> bool {
 	return index >= 0 && index < len(doc.lines) && doc.lines[index].status != nil
+}
+
+document_line_is_active :: proc(line: Document_Line) -> bool {
+	return line.status != nil && line.status != Task_Status.Completed
 }
 
 document_title_valid :: proc(text: string) -> bool {

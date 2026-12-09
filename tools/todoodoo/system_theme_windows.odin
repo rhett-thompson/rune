@@ -2,6 +2,7 @@ package main
 
 import "base:intrinsics"
 import "core:time"
+import "rune:ui"
 import rl "vendor:raylib"
 
 foreign import advapi "system:Advapi32.lib"
@@ -46,22 +47,25 @@ system_prefers_dark :: proc() -> bool {
 	return system_dark
 }
 
-apply_native_window_theme :: proc(dark: bool) {
+apply_native_window_theme :: proc(dark: bool, palette: ^Theme_Palette) {
 	window := rl.GetWindowHandle()
 	if window == nil {return}
 	use_immersive_dark_mode :: 20
 	enabled := i32(dark)
 	DwmSetWindowAttribute(window, use_immersive_dark_mode, &enabled, u32(size_of(enabled)))
 
-	// Windows 11 supports explicit caption colors even in Light system mode.
+	// Explicit colors match the app even when its theme overrides the desktop setting.
 	caption_color :: 35
 	text_color :: 36
-	default_color :: u32(0xFFFF_FFFF)
-	caption := u32(21 | 26 << 8 | 23 << 16) if dark else default_color
-	title := u32(235 | 241 << 8 | 236 << 16) if dark else default_color
+	caption := dwm_color(palette.background)
+	title := dwm_color(palette.controls.text)
 	DwmSetWindowAttribute(window, caption_color, &caption, u32(size_of(caption)))
 	DwmSetWindowAttribute(window, text_color, &title, u32(size_of(title)))
 	redraw_frame :: 0x0400
 	redraw_invalidate :: 0x0001
 	RedrawWindow(window, nil, nil, redraw_frame | redraw_invalidate)
+}
+
+dwm_color :: proc(color: ui.Color) -> u32 {
+	return u32(color[0]) | (u32(color[1]) << 8) | (u32(color[2]) << 16)
 }

@@ -47,6 +47,51 @@ document_moves_and_reorders_tasks_without_reformatting_notes :: proc(t: ^testing
 }
 
 @(test)
+document_completion_and_reopening_change_only_the_task_marker :: proc(t: ^testing.T) {
+	directory := document_test_directory("todoodoo-complete-*")
+	defer testing.expect_value(t, os.remove(directory), nil)
+	path := document_test_path(directory, "todo.txt")
+	defer os.remove(path)
+	assert(os.write_entire_file(path, UTF8_BOM + "dark mode\r\n*\t  Café  \n?\r\n?\t  \t") == nil)
+	doc: Task_Document
+	defer document_close(&doc)
+	if !testing.expect_value(t, document_open(&doc, path), nil) {return}
+	if !testing.expect_value(t, document_complete(&doc, 1), nil) {return}
+	if !testing.expect_value(t, document_complete(&doc, 2), nil) {return}
+	if !testing.expect_value(t, document_complete(&doc, 3), nil) {return}
+	testing.expect_value(t, document_complete(&doc, 0), os.Error(os.General_Error.Invalid_File))
+	document_expect_file(t, path, UTF8_BOM + "dark mode\r\n$\t  Café  \n$\r\n$\t  \t")
+	if !testing.expect_value(t, document_reopen(&doc, 1), nil) {return}
+	if !testing.expect_value(t, document_reopen(&doc, 2), nil) {return}
+	if !testing.expect_value(t, document_reopen(&doc, 3), nil) {return}
+	testing.expect_value(t, document_reopen(&doc, 0), os.Error(os.General_Error.Invalid_File))
+	testing.expect_value(t, document_reopen(&doc, 1), os.Error(os.General_Error.Invalid_File))
+	testing.expect_value(t, document_reopen(&doc, 4), os.Error(os.General_Error.Invalid_File))
+	document_expect_file(t, path, UTF8_BOM + "dark mode\r\n?\t  Café  \n?\r\n?\t  \t")
+}
+
+@(test)
+document_reorders_mixed_active_tasks_without_changing_statuses :: proc(t: ^testing.T) {
+	directory := document_test_directory("todoodoo-reorder-*")
+	defer testing.expect_value(t, os.remove(directory), nil)
+	path := document_test_path(directory, "todo.txt")
+	defer os.remove(path)
+	original := UTF8_BOM + "dark mode\r\n? first\n$ archived\r\nA note\n*\tsecond\r\n? third\r\n$ done\nTrailing note"
+	assert(os.write_entire_file(path, original) == nil)
+	doc: Task_Document
+	defer document_close(&doc)
+	if !testing.expect_value(t, document_open(&doc, path), nil) {return}
+	if !testing.expect_value(t, document_reorder(&doc, 1, 4), nil) {return}
+	testing.expect_value(t, document_reorder(&doc, 1, 2), os.Error(os.General_Error.Invalid_File))
+	testing.expect_value(t, document_reorder(&doc, 2, 4), os.Error(os.General_Error.Invalid_File))
+	document_expect_file(t, path, original)
+	if !testing.expect_value(t, document_reorder(&doc, 4, 1), nil) {return}
+	document_expect_file(t, path, UTF8_BOM + "dark mode\r\n*\tsecond\r\n? first\n$ archived\r\nA note\n? third\r\n$ done\nTrailing note")
+	if !testing.expect_value(t, document_reorder(&doc, 1, -1), nil) {return}
+	document_expect_file(t, path, UTF8_BOM + "dark mode\r\n? first\n$ archived\r\nA note\n? third\r\n*\tsecond\r\n$ done\nTrailing note")
+}
+
+@(test)
 document_preserves_other_editors_changes_and_last_open_file :: proc(t: ^testing.T) {
 	directory := document_test_directory("todoodoo-reload-*")
 	defer testing.expect_value(t, os.remove(directory), nil)

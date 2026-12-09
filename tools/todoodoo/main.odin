@@ -6,36 +6,32 @@ import "core:strings"
 import "rune:ui"
 import rl "vendor:raylib"
 
-Lane :: struct {
-	lines: [dynamic]int,
-	visible: [2]int,
-}
-
-Card_Drag :: struct {
+Task_Drag :: struct {
 	line: int,
 	origin: rl.Vector2,
 	moving: bool,
 }
 
-Action_Kind :: enum { None, Save, Cancel, Edit, Delete, Reload, Move, Set_Theme }
+Action_Kind :: enum { None, Add, Save, Cancel, Edit, Complete, Reopen, Delete, Reload, Move, Set_Theme, Toggle_Completed }
 Action :: struct {
 	kind: Action_Kind,
 	line, before: int,
-	status: Task_Status,
 	theme: Theme_Mode,
 }
 
 App :: struct {
 	interface: ui.Context,
 	document: Task_Document,
-	lanes: [Task_Status]Lane,
-	field: ui.Text_Field,
-	status_picker: ui.Dropdown,
+	task_lines: [dynamic]int,
+	active_count: int,
+	show_completed: bool,
+	reopened_line: Maybe(int),
+	visible: [2]int,
+	add_field, edit_field: ui.Text_Field,
 	theme_picker: ui.Dropdown,
 	palette: ^Theme_Palette,
-	draft_status: int,
 	editing: int,
-	drag: Card_Drag,
+	drag: Task_Drag,
 	reset_scroll: bool,
 	startup_path: string,
 	notice: string,
@@ -58,7 +54,7 @@ main :: proc() {
 	if !ui.init(&app.interface, font) {return}
 	defer ui.destroy(&app.interface)
 	defer document_close(&app.document)
-	defer for &lane in app.lanes {delete(lane.lines)}
+	defer delete(app.task_lines)
 
 	app.startup_path = startup_path()
 	defer delete(app.startup_path)
@@ -90,28 +86,33 @@ open_board :: proc(app: ^App, path: string) {
 		return
 	}
 	app.notice, app.error = "", nil
+	app.add_field = {}
 	clear_editor(app)
 	app.theme_picker = {}
-	rebuild_lanes(app)
+	app.reopened_line = nil
+	rebuild_task_list(app)
 	app.reset_scroll = true
 	rl.SetWindowTitle(fmt.ctprintf("todoodoo - %s", os.base(app.document.path)))
 }
 
-rebuild_lanes :: proc(app: ^App) {
+rebuild_task_list :: proc(app: ^App) {
 	app.drag = {line = -1}
-	for &lane in app.lanes {
-		clear(&lane.lines)
-		lane.visible = {}
-	}
+	clear(&app.task_lines)
+	app.visible = {}
 	for line, i in app.document.lines {
-		if status, ok := line.status.?; ok {append(&app.lanes[status].lines, i)}
+		if document_line_is_active(line) {append(&app.task_lines, i)}
+	}
+	app.active_count = len(app.task_lines)
+	if app.show_completed {
+		for line, i in app.document.lines {
+			if line.status == Task_Status.Completed {append(&app.task_lines, i)}
+		}
 	}
 }
 
 clear_editor :: proc(app: ^App) {
 	app.editing = -1
-	app.field = {}
-	app.status_picker = {}
+	app.edit_field = {}
 }
 
 apply_action :: proc(app: ^App, action: Action) {
@@ -120,11 +121,15 @@ apply_action :: proc(app: ^App, action: Action) {
 	case .None:
 		return
 	case .Cancel:
-		clear_editor(app)
+		if app.editing >= 0 {clear_editor(app)} else {app.add_field = {}}
 		app.notice, app.error = "", nil
 		return
 	case .Reload:
 		open_board(app, app.document.path if app.document.path != "" else app.startup_path)
+		return
+	case .Toggle_Completed:
+		app.show_completed = !app.show_completed
+		rebuild_task_list(app)
 		return
 	case .Set_Theme:
 		line_count := len(app.document.lines)
@@ -137,42 +142,49 @@ apply_action :: proc(app: ^App, action: Action) {
 		line_shift := len(app.document.lines) - line_count
 		if line_shift != 0 {
 			if app.editing >= 0 {app.editing += line_shift}
-			rebuild_lanes(app)
+			rebuild_task_list(app)
 		}
 		return
 	case .Edit:
 		line := app.document.lines[action.line]
-		if !ui.text_field_set(&app.field, line.text) {
+		if !ui.text_field_set(&app.edit_field, line.text) {
 			app.notice, app.error = "This task is too long or contains characters the editor cannot enter.", nil
 			return
 		}
 		app.editing = action.line
-		app.draft_status = int(line.status.?)
-		app.status_picker = {}
-		app.field.active = true
+		app.edit_field.cursor = 0
+		app.edit_field.active = true
 		ui.reset_focus(&app.interface)
 		app.notice, app.error = "", nil
 		return
-	case .Save:
-		text := strings.trim_space(ui.text_field_text(&app.field))
+	case .Add:
+		text := strings.trim_space(ui.text_field_text(&app.add_field))
 		if text == "" {return}
-		if app.editing >= 0 {
-			err = document_edit(&app.document, app.editing, text, Task_Status(app.draft_status))
-		} else {
-			err = document_add(&app.document, text)
-		}
+		err = document_add(&app.document, text)
+	case .Save:
+		text := strings.trim_space(ui.text_field_text(&app.edit_field))
+		if text == "" {return}
+		err = document_edit(&app.document, app.editing, text)
+	case .Complete:
+		err = document_complete(&app.document, action.line)
+	case .Reopen:
+		err = document_reopen(&app.document, action.line)
 	case .Delete:
 		err = document_delete(&app.document, app.editing)
 	case .Move:
-		err = document_move(&app.document, action.line, action.status, action.before)
+		err = document_reorder(&app.document, action.line, action.before)
 	}
 	if err != nil {
 		app.notice, app.error = "Could not save the task file", err
 		return
 	}
 	app.notice, app.error = "", nil
-	if action.kind != .Move {clear_editor(app)}
-	rebuild_lanes(app)
+	if action.kind == .Add {app.add_field = {}}
+	if action.kind == .Reopen {app.reopened_line = action.line}
+	if action.kind == .Save || action.kind == .Delete || (action.kind == .Complete && app.editing == action.line) {
+		clear_editor(app)
+	}
+	rebuild_task_list(app)
 }
 
 update_board :: proc(app: ^App) {
@@ -189,7 +201,7 @@ update_board :: proc(app: ^App) {
 	shift := rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
 	tab := rl.IsKeyPressed(.TAB)
 	enter := rl.IsKeyPressed(.ENTER) || rl.IsKeyPressed(.KP_ENTER)
-	picker_open := app.status_picker.open || app.theme_picker.open
+	picker_open := app.theme_picker.open
 	controls := ui.Inputs{
 		pointer = rl.GetMousePosition(), pointer_down = rl.IsMouseButtonDown(.LEFT),
 		scroll = rl.GetMouseWheelMoveV(), blocked = !rl.IsWindowFocused(),
@@ -197,13 +209,13 @@ update_board :: proc(app: ^App) {
 		previous = (tab && shift) || (picker_open && rl.IsKeyPressed(.UP)),
 		activate = enter, cancel = rl.IsKeyPressed(.ESCAPE),
 	}
-	action := card_input(app, controls)
+	action := task_input(app, controls)
 	if action.kind == .None && !controls.blocked && rl.IsKeyPressed(.F5) {action.kind = .Reload}
 	if action.kind == .None && !controls.blocked && controls.cancel && !picker_open {action.kind = .Cancel}
 
 	dimensions := [2]f32{f32(rl.GetScreenWidth()), f32(rl.GetScreenHeight())}
 	if ui.begin(&app.interface, dimensions, controls, rl.GetFrameTime()) {
-		layout_board(app, dimensions, controls, &action)
+		layout_board(app, dimensions, &action)
 		if !ui.finish(&app.interface) {
 			app.notice, app.error = "Could not lay out the board.", nil
 			fmt.eprintln(ui.last_error(&app.interface))
@@ -211,7 +223,7 @@ update_board :: proc(app: ^App) {
 	}
 	rl.BeginDrawing()
 	rl.ClearBackground(raylib_color(app.palette.background))
-	ui.draw(&app.interface)
+	ui.draw(&app.interface, draw_checkmark)
 	draw_drag(app, controls.pointer, dimensions)
 	rl.EndDrawing()
 	apply_action(app, action)

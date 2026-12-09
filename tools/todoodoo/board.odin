@@ -10,13 +10,19 @@ import "rune:ui"
 import clay "../../third_party/clay/clay-odin"
 import rl "vendor:raylib"
 
-MARGIN :: 26
-LANE_GAP :: 14
-CARD_HEIGHT :: 44
-CARD_STRIDE :: 52
-
-LANE_NAMES := [Task_Status]string{.New = "New", .In_Progress = "In progress", .Completed = "Completed"}
-LANE_IDS := [Task_Status]string{.New = "new", .In_Progress = "progress", .Completed = "completed"}
+MARGIN :: 24
+TASK_LIST :: "task_list"
+ROW_HEIGHT :: 60
+ROW_GAP :: 8
+ROW_STRIDE :: ROW_HEIGHT + ROW_GAP
+ROW_RADIUS :: 6
+TASK_TEXT_SIZE :: 22
+CONTROL_TEXT_SIZE :: 18
+CHECKBOX_WIDTH :: 26
+EDIT_WIDTH :: 76
+COMPLETED_WIDTH :: 168
+THEME_WIDTH :: 130
+RELOAD_WIDTH :: 88
 
 load_board_font :: proc() -> rl.Font {
 	font_data :: #load("../../examples/assets/fonts/Inter.ttf", []u8)
@@ -29,7 +35,18 @@ load_board_font :: proc() -> rl.Font {
 			count += 1
 		}
 	}
-	font := rl.LoadFontFromMemory(".ttf", raw_data(font_data), i32(len(font_data)), 30, raw_data(codepoints[:]), i32(count))
+	when ODIN_OS == .Windows {
+		windows := os.get_env("WINDIR", context.temp_allocator)
+		if windows != "" {
+			path := fmt.ctprintf("%s/Fonts/segoeui.ttf", windows)
+			font := rl.LoadFontEx(path, 40, raw_data(codepoints[:]), i32(count))
+			if font.texture.id != 0 && font.texture.id != rl.GetFontDefault().texture.id {
+				rl.SetTextureFilter(font.texture, .BILINEAR)
+				return font
+			}
+		}
+	}
+	font := rl.LoadFontFromMemory(".ttf", raw_data(font_data), i32(len(font_data)), 40, raw_data(codepoints[:]), i32(count))
 	if font.texture.id == 0 {return rl.GetFontDefault()}
 	rl.SetTextureFilter(font.texture, .BILINEAR)
 	return font
@@ -56,50 +73,73 @@ fit_label :: proc(font: rl.Font, text: string, width: f32, size: f32) -> string 
 	return fmt.tprintf("%s…", text[:low])
 }
 
-layout_board :: proc(app: ^App, dimensions: [2]f32, controls: ui.Inputs, action: ^Action) {
+layout_board :: proc(app: ^App, dimensions: [2]f32, action: ^Action) {
 	ctx := &app.interface
-	palette := app.palette
-	ctx.style = palette.controls
-	ctx.style.font_size, ctx.style.height, ctx.style.radius, ctx.style.scroll_step = 15, 42, 7, CARD_STRIDE * 2
+	ctx.style = app.palette.controls
+	ctx.style.font_size = CONTROL_TEXT_SIZE
+	ctx.style.height, ctx.style.radius, ctx.style.scroll_step = 40, 5, ROW_STRIDE * 2
+	if app.editing >= 0 && app.edit_field.active && ctx.focus_id == 0 {
+		ui.focus_widget(ctx, edit_field_id(app.editing))
+	}
 	width := dimensions[0] - MARGIN * 2
-	lane_width := (width - LANE_GAP * 2) / 3
 	ui.panel(ctx, "board", {layout = {
 		sizing = {width = ui.grow({}), height = ui.grow({})}, layoutDirection = .TopToBottom,
-		padding = {left = MARGIN, right = MARGIN, top = 22, bottom = 16}, childGap = 14,
+		padding = {left = MARGIN, right = MARGIN, top = 18, bottom = 10}, childGap = 12,
 	}})
 
+	layout_header(app, width, action)
+	layout_composer(app, action)
+	layout_tasks(app, width, dimensions[1], action)
+	app.reset_scroll = false
+	layout_feedback(app, width)
+	ui.end_panel(ctx)
+}
+
+layout_header :: proc(app: ^App, width: f32, action: ^Action) {
+	ctx := &app.interface
+	palette := app.palette
 	ui.panel(ctx, "header", {layout = {
 		sizing = {width = ui.grow({}), height = ui.fit({})}, childAlignment = {y = .Center}, childGap = 12,
 	}})
 	ui.panel(ctx, "board_title", {layout = {
 		sizing = {width = ui.grow({}), height = ui.fit({})}, layoutDirection = .TopToBottom, childGap = 4,
 	}})
-	ui.label(ctx, "todoodoo", palette.controls.text, 36)
+	ui.label(ctx, "Tasks", palette.controls.text, 36)
 	path := app.document.path if app.document.path != "" else app.startup_path
-	ui.label(ctx, fit_label(ctx.font, path, width - 190, 14), palette.controls.muted, 14)
+	theme_label_width := rl.MeasureTextEx(ctx.font, "Theme", CONTROL_TEXT_SIZE, 0).x
+	path_width := width - (COMPLETED_WIDTH + theme_label_width + THEME_WIDTH + RELOAD_WIDTH + 48)
+	ui.label(ctx, fit_label(ctx.font, path, path_width, 16), palette.controls.muted, 16)
 	ui.end_panel(ctx)
-	ui.label(ctx, "Theme", palette.controls.muted, 14)
-	ui.panel(ctx, "theme_slot", {layout = {sizing = {width = ui.fixed(118), height = ui.fit({})}}})
+	style := ctx.style
+	ctx.style.height = 36
+	if app.show_completed {ctx.style.surface = palette.selected}
+	toggle_label := "Hide completed" if app.show_completed else "Show completed"
+	if fixed_button(ctx, "show_completed", toggle_label, COMPLETED_WIDTH, outline = palette.border) && action.kind == .None {
+		action.kind = .Toggle_Completed
+	}
+	ctx.style.surface = style.surface
+	ui.label(ctx, "Theme", palette.controls.muted)
+	control_frame(ctx, "theme_slot", ui.fixed(THEME_WIDTH), palette.border)
 	selected_theme := int(document_theme(&app.document))
 	if ui.dropdown(ctx, "theme", &app.theme_picker, &selected_theme, slice.enumerated_array(&THEME_NAMES),
-		enabled = app.document.path != "") && action.kind == .None {
+		enabled = app.document.path != "", align_left = true) && action.kind == .None {
 		action^ = {kind = .Set_Theme, theme = Theme_Mode(selected_theme)}
 	}
 	ui.end_panel(ctx)
+	if fixed_button(ctx, "reload", "Reload", RELOAD_WIDTH, outline = palette.border) && action.kind == .None {
+		action.kind = .Reload
+	}
+	ctx.style = style
 	ui.end_panel(ctx)
+}
 
-	layout_editor(app, controls, action)
-
-	ui.panel(ctx, "lanes", {layout = {sizing = {width = ui.grow({}), height = ui.grow({})}, childGap = LANE_GAP}})
-	for status in Task_Status {layout_lane(app, status, lane_width, dimensions[1], action)}
-	app.reset_scroll = false
-	ui.end_panel(ctx)
-
+layout_feedback :: proc(app: ^App, width: f32) {
+	ctx := &app.interface
+	palette := app.palette
 	ui.panel(ctx, "footer", {layout = {
-		sizing = {width = ui.grow({}), height = ui.fixed(32)}, childAlignment = {y = .Center}, childGap = 12,
-	}})
-	ui.panel(ctx, "feedback", {layout = {sizing = {width = ui.grow({}), height = ui.fit({})}}})
-	feedback := "Drag cards to move or reorder. Drop a text file here to open it."
+		sizing = {width = ui.grow({}), height = ui.fixed(28)}, childAlignment = {y = .Center}, padding = {top = 4},
+	}, border = {width = {top = 1}, color = palette.border}})
+	feedback := "Drag tasks to reorder. Drop a text file here to open it."
 	color := palette.controls.muted
 	if app.notice != "" {
 		feedback = app.notice
@@ -110,111 +150,117 @@ layout_board :: proc(app: ^App, dimensions: [2]f32, controls: ui.Inputs, action:
 		}
 		color = palette.danger
 	}
-	ui.label(ctx, fit_label(ctx.font, feedback, width - 106, 14), color, 14)
-	ui.end_panel(ctx)
-	ctx.style.height, ctx.style.font_size = 32, 14
-	if fixed_button(ctx, "reload", "Reload", 82) && action.kind == .None {action.kind = .Reload}
-	ui.end_panel(ctx)
+	ui.label(ctx, fit_label(ctx.font, feedback, width, 16), color, 16)
 	ui.end_panel(ctx)
 }
 
-layout_editor :: proc(app: ^App, controls: ui.Inputs, action: ^Action) {
+layout_composer :: proc(app: ^App, action: ^Action) {
 	ctx := &app.interface
 	palette := app.palette
-	editing := app.editing >= 0
 	ui.panel(ctx, "composer", {layout = {
-		sizing = {width = ui.grow({}), height = ui.fit({})}, padding = ui.padding(10),
-		childAlignment = {y = .Center}, childGap = 8,
-	}, backgroundColor = palette.composer, cornerRadius = ui.corners(10)})
-	ui.label(ctx, "Edit task" if editing else "New task", palette.controls.text, 15)
-	was_active := app.field.active
-	result := ui.text_input(ctx, "task_text", &app.field, app.document.path != "")
-	if editing {
-		ui.panel(ctx, "status_slot", {layout = {sizing = {width = ui.fixed(143), height = ui.fit({})}}})
-		ui.dropdown(ctx, "task_status", &app.status_picker, &app.draft_status, slice.enumerated_array(&LANE_NAMES))
-		ui.end_panel(ctx)
+		sizing = {width = ui.grow({}), height = ui.fit({})}, padding = ui.padding(12),
+		childAlignment = {y = .Center}, childGap = 10,
+	}, backgroundColor = palette.composer, cornerRadius = ui.corners(8),
+		border = {width = clay.BorderOutside(1), color = palette.border}})
+	ui.label(ctx, "New task", palette.controls.text)
+	has_file := app.document.path != ""
+	enter := task_field(ctx, palette, "add_text", &app.add_field, has_file)
+	can_add := has_file && strings.trim_space(ui.text_field_text(&app.add_field)) != ""
+	if (primary_button(ctx, palette, "add", "+ Add task", 122, can_add) || enter) && can_add && action.kind == .None {
+		action.kind = .Add
 	}
-	can_save := strings.trim_space(ui.text_field_text(&app.field)) != "" && app.document.path != ""
+	ui.end_panel(ctx)
+}
+
+task_field :: proc(ctx: ^ui.Context, palette: ^Theme_Palette, id: string, field: ^ui.Text_Field, enabled := true) -> bool {
+	was_active := field.active
 	style := ctx.style
-	ctx.style.text = palette.primary_text if can_save else palette.controls.muted
+	control_frame(ctx, fmt.tprintf("%s_frame", id), ui.grow({}), palette.outline)
+	ctx.style.font_size = TASK_TEXT_SIZE
+	ctx.style.pressed = palette.controls.surface
+	result := ui.text_input(ctx, id, field, enabled)
+	ctx.style = style
+	ui.end_panel(ctx)
+	return was_active && result.committed && ctx.inputs.activate && ui.focused(ctx, id)
+}
+
+primary_button :: proc(ctx: ^ui.Context, palette: ^Theme_Palette, id, label: string, width: f32, enabled: bool) -> bool {
+	style := ctx.style
+	ctx.style.text = palette.primary_text if enabled else palette.controls.muted
 	ctx.style.surface = palette.primary
 	ctx.style.hover = palette.primary_hover
 	ctx.style.pressed = palette.primary_pressed
-	save := fixed_button(ctx, "save", "Save" if editing else "Add task", 66 if editing else 96, can_save)
+	clicked := fixed_button(ctx, id, label, width, enabled)
 	ctx.style = style
-	if can_save && (save || (was_active && result.committed && controls.activate && ui.focused(ctx, "task_text"))) && action.kind == .None {
-		action.kind = .Save
-	}
-	if editing {
-		if fixed_button(ctx, "cancel", "Cancel", 70) && action.kind == .None {action.kind = .Cancel}
-		ctx.style.text = palette.danger
-		if fixed_button(ctx, "delete", "Delete", 70) && action.kind == .None {action.kind = .Delete}
-		ctx.style = style
-	}
-	ui.end_panel(ctx)
+	return clicked
 }
 
-fixed_button :: proc(ctx: ^ui.Context, id, label: string, width: f32, enabled := true) -> bool {
-	ui.panel(ctx, fmt.tprintf("%s_slot", id), {layout = {sizing = {width = ui.fixed(width), height = ui.fixed(ctx.style.height)}}})
+control_frame :: proc(ctx: ^ui.Context, id: string, width: clay.SizingAxis, outline: ui.Color) {
+	inset := u16(1 if outline[3] > 0 else 0)
+	ui.panel(ctx, id, {layout = {
+		sizing = {width = width, height = ui.fixed(ctx.style.height + 2 * f32(inset))}, padding = ui.padding(inset),
+	}, cornerRadius = ui.corners(ctx.style.radius + 1), border = {width = clay.BorderOutside(inset), color = outline}})
+}
+
+fixed_button :: proc(ctx: ^ui.Context, id, label: string, width: f32, enabled := true, outline: ui.Color = {}) -> bool {
+	control_frame(ctx, fmt.tprintf("%s_slot", id), ui.fixed(width), outline)
 	clicked := ui.button(ctx, id, label, enabled)
 	ui.end_panel(ctx)
 	return clicked
 }
 
-lane_view_id :: proc(status: Task_Status) -> string {return fmt.tprintf("%s_view", LANE_IDS[status])}
-card_id :: proc(line: int) -> string {return fmt.tprintf("card_%d", line)}
-card_edit_id :: proc(line: int) -> string {return fmt.tprintf("edit_%d", line)}
+row_id :: proc(line: int) -> string {return fmt.tprintf("task_%d", line)}
+edit_id :: proc(line: int) -> string {return fmt.tprintf("edit_%d", line)}
+edit_field_id :: proc(line: int) -> string {return fmt.tprintf("edit_text_%d", line)}
+checkbox_id :: proc(line: int) -> string {return fmt.tprintf("complete_%d", line)}
 
-layout_lane :: proc(app: ^App, status: Task_Status, width, screen_height: f32, action: ^Action) {
+layout_tasks :: proc(app: ^App, width, screen_height: f32, action: ^Action) {
 	ctx := &app.interface
 	palette := app.palette
-	lane := &app.lanes[status]
-	id := LANE_IDS[status]
-	ui.panel(ctx, id, {layout = {
-		sizing = {width = ui.fixed(width), height = ui.grow({})}, layoutDirection = .TopToBottom,
-		padding = {left = 10, right = 5, top = 10, bottom = 4}, childGap = 9,
-	}, backgroundColor = palette.lane, cornerRadius = ui.corners(10)})
-	ui.panel(ctx, fmt.tprintf("%s_header", id), {layout = {
-		sizing = {width = ui.grow({}), height = ui.fixed(36)}, childAlignment = {y = .Center},
-		padding = {right = 12}, childGap = 8,
-	}})
-	ui.panel(ctx, fmt.tprintf("%s_marker", id), {layout = {
-		sizing = {width = ui.fixed(30), height = ui.fixed(30)}, childAlignment = {x = .Center, y = .Center},
-	}, backgroundColor = palette.marker_surface[status], cornerRadius = ui.corners(7)})
-	marker := [1]u8{TASK_MARKERS[status]}
-	ui.label(ctx, string(marker[:]), palette.marker_ink[status], 19)
-	ui.end_panel(ctx)
-	ui.label(ctx, LANE_NAMES[status], palette.controls.text, 18)
-	ui.panel(ctx, fmt.tprintf("%s_count_gap", id), {layout = {sizing = {width = ui.grow({}), height = ui.fixed(1)}}})
-	ui.end_panel(ctx)
-	ui.label(ctx, fmt.tprintf("%d", len(lane.lines)), palette.controls.muted, 14)
-	ui.end_panel(ctx)
-
-	view_id := lane_view_id(status)
-	data := clay.GetScrollContainerData(clay.ID(view_id))
+	lines := app.task_lines[:]
+	data := clay.GetScrollContainerData(clay.ID(TASK_LIST))
 	scroll: f32
 	if data.found && data.scrollPosition != nil {
-		if app.reset_scroll {data.scrollPosition^ = {}}
 		scroll = max(0, -data.scrollPosition^[1])
+		if app.reset_scroll {scroll = 0}
+		viewport_height := data.scrollContainerDimensions.height
+		if line, reopened := app.reopened_line.?; reopened {
+			if rank, found := slice.binary_search(lines[:app.active_count], line); found {
+				top := f32(rank) * ROW_STRIDE
+				scroll = clamp(scroll, max(0, top + ROW_HEIGHT - viewport_height), top)
+				ui.focus_widget(ctx, checkbox_id(line))
+			}
+		}
+		// Hiding completed tasks can shrink the content while the list is scrolled.
+		scroll = min(scroll, max(0, f32(len(lines)) * ROW_STRIDE - viewport_height))
+		data.scrollPosition^[1] = -scroll
 	}
-	ui.scroll_panel(ctx, view_id, {layout = {
+	app.reopened_line = nil
+
+	ui.panel(ctx, "task_list_frame", {layout = {
+		sizing = {width = ui.grow({}), height = ui.grow({})}, padding = ui.padding(12),
+	}, backgroundColor = palette.list, cornerRadius = ui.corners(8),
+		border = {width = clay.BorderOutside(1), color = palette.border}})
+	ui.scroll_panel(ctx, TASK_LIST, {layout = {
 		sizing = {width = ui.grow({}), height = ui.grow({})}, layoutDirection = .TopToBottom,
 	}})
-	if len(lane.lines) == 0 {
-		ui.panel(ctx, fmt.tprintf("%s_empty", id), {layout = {
-			sizing = {width = ui.grow({}), height = ui.fixed(52)}, childAlignment = {y = .Center}, padding = ui.padding(9),
+	if len(lines) == 0 {
+		ui.panel(ctx, "empty_list", {layout = {
+			sizing = {width = ui.grow({}), height = ui.fixed(ROW_HEIGHT)}, padding = {left = 12},
+			childAlignment = {y = .Center},
 		}})
-		ui.label(ctx, "No tasks", palette.controls.muted, 14)
+		ui.label(ctx, "No tasks" if app.show_completed else "No active tasks", palette.controls.muted, TASK_TEXT_SIZE)
 		ui.end_panel(ctx)
 	} else {
-		// The invisible rows keep the native scrollbar range without spending Clay
-		// elements on every task in a large document.
-		first := min(int(scroll / CARD_STRIDE), len(lane.lines) - 1)
-		last := min(first + int(screen_height / CARD_STRIDE) + 2, len(lane.lines))
-		lane.visible = {first, last}
-		spacer(ctx, fmt.tprintf("%s_above", id), f32(first) * CARD_STRIDE)
-		for line in lane.lines[first:last] {layout_card(app, line, width - 101, action)}
-		spacer(ctx, fmt.tprintf("%s_below", id), f32(len(lane.lines) - last) * CARD_STRIDE)
+		// Space for offscreen rows keeps the scroll range and drop positions stable.
+		first := min(int(scroll / ROW_STRIDE), len(lines) - 1)
+		last := min(first + int(screen_height / ROW_STRIDE) + 2, len(lines))
+		app.visible = {first, last}
+		spacer(ctx, "tasks_above", f32(first) * ROW_STRIDE)
+		// Reserve both sets of padding, the scroll gutter, and the two buttons.
+		text_width := width - (24 + 24 + 16 + 20 + CHECKBOX_WIDTH + EDIT_WIDTH)
+		for line in lines[first:last] {layout_task_row(app, line, text_width, action)}
+		spacer(ctx, "tasks_below", f32(len(lines) - last) * ROW_STRIDE)
 	}
 	ui.end_panel(ctx)
 	ui.end_panel(ctx)
@@ -226,46 +272,119 @@ spacer :: proc(ctx: ^ui.Context, id: string, height: f32) {
 	ui.end_panel(ctx)
 }
 
-layout_card :: proc(app: ^App, line: int, text_width: f32, action: ^Action) {
+layout_task_row :: proc(app: ^App, line: int, text_width: f32, action: ^Action) {
 	ctx := &app.interface
 	palette := app.palette
-	selected := app.editing == line || (app.drag.line == line && app.drag.moving)
-	ui.panel(ctx, card_id(line), {layout = {
-		sizing = {width = ui.grow({}), height = ui.fixed(CARD_HEIGHT)}, padding = {left = 8, right = 5},
-		childAlignment = {y = .Center}, childGap = 6,
-	}, backgroundColor = palette.selected if selected else palette.controls.surface, cornerRadius = ui.corners(7),
+	completed := app.document.lines[line].status == Task_Status.Completed
+	editing := app.editing == line
+	selected := editing || (app.drag.line == line && app.drag.moving)
+	id := row_id(line)
+	hovered := !completed && !ctx.inputs.blocked && clay.PointerOver(clay.ID(id))
+	background := palette.card_hover if hovered else palette.card
+	ui.panel(ctx, id, {layout = {
+		sizing = {width = ui.grow({}), height = ui.fixed(ROW_HEIGHT)}, padding = {left = 12, right = 12},
+		childAlignment = {y = .Center}, childGap = 10,
+	}, backgroundColor = palette.selected if selected else background, cornerRadius = ui.corners(ROW_RADIUS),
 		border = {width = clay.BorderOutside(1), color = palette.controls.accent if selected else palette.border}})
-	ui.label(ctx, "::", palette.controls.muted, 15)
-	ui.panel(ctx, fmt.tprintf("card_%d_label", line), {layout = {sizing = {width = ui.grow({}), height = ui.fit({})}}})
-	ui.label(ctx, fit_label(ctx.font, app.document.lines[line].text, text_width, 15), palette.controls.text, 15)
-	ui.end_panel(ctx)
-	style := ctx.style
-	ctx.style.height, ctx.style.font_size = 27, 14
-	ctx.style.text, ctx.style.surface = palette.controls.muted, {0, 0, 0, 0}
-	if fixed_button(ctx, card_edit_id(line), "...", 29) && action.kind == .None {
-		action^ = {kind = .Edit, line = line}
+
+	if task_checkbox(ctx, palette, checkbox_id(line), completed) && action.kind == .None {
+		action^ = {kind = .Reopen if completed else .Complete, line = line}
 	}
-	ctx.style = style
+
+	if editing {
+		layout_inline_editor(app, line, action)
+	} else {
+		ui.panel(ctx, fmt.tprintf("task_%d_label", line), {layout = {
+			sizing = {width = ui.grow({}), height = ui.fit({})},
+		}})
+		title := app.document.lines[line].text
+		color := palette.controls.muted if completed else palette.controls.text
+		label_width := text_width + EDIT_WIDTH + 10 if completed else text_width
+		ui.label(ctx, fit_label(ctx.font, title, label_width, TASK_TEXT_SIZE), color, TASK_TEXT_SIZE)
+		ui.end_panel(ctx)
+		if !completed {
+			style := ctx.style
+			ctx.style.height = 34
+			ctx.style.text, ctx.style.surface = palette.controls.muted, {0, 0, 0, 0}
+			if fixed_button(ctx, edit_id(line), "Edit", EDIT_WIDTH, app.editing < 0) && action.kind == .None {
+				action^ = {kind = .Edit, line = line}
+			}
+			ctx.style = style
+		}
+	}
+
 	ui.end_panel(ctx)
-	spacer(ctx, fmt.tprintf("card_%d_gap", line), CARD_STRIDE - CARD_HEIGHT)
+	spacer(ctx, fmt.tprintf("task_%d_gap", line), ROW_GAP)
 }
 
-card_input :: proc(app: ^App, controls: ui.Inputs) -> Action {
-	if controls.blocked || controls.cancel || app.theme_picker.open || app.status_picker.open || app.editing >= 0 {
+task_checkbox :: proc(ctx: ^ui.Context, palette: ^Theme_Palette, id: string, checked: bool) -> bool {
+	style := ctx.style
+	ctx.style.height, ctx.style.radius = CHECKBOX_WIDTH - 2, 3
+	ctx.style.pressed = palette.primary_pressed
+	outline := palette.outline
+	if checked {
+		outline = palette.primary
+		ctx.style.surface, ctx.style.hover = palette.primary, palette.primary_hover
+		ctx.style.accent = palette.controls.text
+	}
+	control_frame(ctx, fmt.tprintf("%s_slot", id), ui.fixed(CHECKBOX_WIDTH), outline)
+	clicked := ui.button(ctx, id, "")
+	if checked {
+		ui.panel(ctx, fmt.tprintf("%s_mark", id), {
+			layout = {sizing = {width = ui.fixed(14), height = ui.fixed(14)}},
+			floating = {attachTo = .Parent, clipTo = .AttachedParent, zIndex = 1, pointerCaptureMode = .Passthrough,
+				attachment = {element = .CenterCenter, parent = .CenterCenter}},
+			custom = {customData = &palette.primary_text},
+		})
+		ui.end_panel(ctx)
+	}
+	ui.end_panel(ctx)
+	ctx.style = style
+	return clicked || (!ctx.inputs.blocked && ui.focused(ctx, id) && rl.IsKeyPressed(.SPACE))
+}
+
+draw_checkmark :: proc(command: clay.RenderCommand) {
+	box := command.boundingBox
+	color := raylib_color((^ui.Color)(command.renderData.custom.customData)^)
+	corner := rl.Vector2{box.x + 5, box.y + 11}
+	rl.DrawLineEx({box.x + 1, box.y + 7}, corner, 2, color)
+	rl.DrawLineEx(corner, {box.x + 13, box.y + 3}, 2, color)
+}
+
+layout_inline_editor :: proc(app: ^App, line: int, action: ^Action) {
+	ctx := &app.interface
+	palette := app.palette
+	enter := task_field(ctx, palette, edit_field_id(line), &app.edit_field)
+	can_save := strings.trim_space(ui.text_field_text(&app.edit_field)) != ""
+	if (primary_button(ctx, palette, "save", "Save", 76, can_save) || enter) && can_save && action.kind == .None {
+		action.kind = .Save
+	}
+	if fixed_button(ctx, "cancel", "Cancel", 80, outline = palette.border) && action.kind == .None {action.kind = .Cancel}
+	text_color := ctx.style.text
+	ctx.style.text = palette.danger
+	if fixed_button(ctx, "delete", "Delete", 80, outline = palette.border) && action.kind == .None {action.kind = .Delete}
+	ctx.style.text = text_color
+}
+
+task_input :: proc(app: ^App, controls: ui.Inputs) -> Action {
+	if controls.blocked || controls.cancel || app.theme_picker.open || app.editing >= 0 {
 		app.drag = {line = -1}
 		return {}
 	}
 	point := controls.pointer
 	if rl.IsMouseButtonPressed(.LEFT) {
-		for status in Task_Status {
-			view, found := ui.bounds(&app.interface, lane_view_id(status))
-			if !found || !rl.CheckCollisionPointRec(point, view) {continue}
-			lane := &app.lanes[status]
-			for line in lane.lines[lane.visible[0]:lane.visible[1]] {
-				card, found := ui.bounds(&app.interface, card_id(line))
-				if !found || !rl.CheckCollisionPointRec(point, card) {continue}
-				edit, edit_found := ui.bounds(&app.interface, card_edit_id(line))
-				if !edit_found || !rl.CheckCollisionPointRec(point, edit) {app.drag = {line, point, false}}
+		ctx := &app.interface
+		view, found := ui.bounds(ctx, TASK_LIST)
+		first, last := app.visible[0], min(app.visible[1], app.active_count)
+		if found && first < last && rl.CheckCollisionPointRec(point, view) {
+			for line in app.task_lines[first:last] {
+				row, row_found := ui.bounds(ctx, row_id(line))
+				if !row_found || !rl.CheckCollisionPointRec(point, row) {continue}
+				edit, _ := ui.bounds(ctx, edit_id(line))
+				checkbox, _ := ui.bounds(ctx, fmt.tprintf("%s_slot", checkbox_id(line)))
+				if !rl.CheckCollisionPointRec(point, edit) && !rl.CheckCollisionPointRec(point, checkbox) {
+					app.drag = {line, point, false}
+				}
 				break
 			}
 		}
@@ -276,44 +395,34 @@ card_input :: proc(app: ^App, controls: ui.Inputs) -> Action {
 	if controls.pointer_down {return {}}
 	drag := app.drag
 	app.drag = {line = -1}
-	if drag.moving {
-		if drop := drop_target(app, point); drop.valid {
-			return {kind = .Move, line = drag.line, before = drop.before, status = drop.status}
-		}
-	} else {
-		return {kind = .Edit, line = drag.line}
+	if !drag.moving {return {kind = .Edit, line = drag.line}}
+	if drop := drop_target(app, point); drop.valid {
+		return {kind = .Move, line = drag.line, before = drop.before}
 	}
 	return {}
 }
 
 Drop_Target :: struct {
 	valid: bool,
-	status: Task_Status,
 	before: int,
 	indicator: rl.Rectangle,
 }
 
 drop_target :: proc(app: ^App, point: rl.Vector2) -> Drop_Target {
-	for status in Task_Status {
-		column, found := ui.bounds(&app.interface, LANE_IDS[status])
-		if !found || !rl.CheckCollisionPointRec(point, column) {continue}
-		view, view_found := ui.bounds(&app.interface, lane_view_id(status))
-		if !view_found {return {}}
-		first := app.lanes[status].visible[0]
-		lines := app.lanes[status].lines[:]
-		target := Drop_Target{valid = true, status = status, before = -1, indicator = {view.x, view.y + 1, view.width, 3}}
-		if first < len(lines) {
-			card, card_found := ui.bounds(&app.interface, card_id(lines[first]))
-			if card_found {
-				start := card.y - f32(first) * CARD_STRIDE
-				rank := clamp(int(math.floor((point.y - start + CARD_STRIDE / 2) / CARD_STRIDE)), 0, len(lines))
-				if rank < len(lines) {target.before = lines[rank]}
-				target.indicator.y = clamp(start + f32(rank) * CARD_STRIDE - 4, view.y + 1, view.y + view.height - 4)
-			}
-		}
-		return target
-	}
-	return {}
+	view, found := ui.bounds(&app.interface, TASK_LIST)
+	if !found || !rl.CheckCollisionPointRec(point, view) {return {}}
+	first := app.visible[0]
+	lines := app.task_lines[:app.active_count]
+	if first >= len(lines) {return {}}
+	row, row_found := ui.bounds(&app.interface, row_id(lines[first]))
+	if !row_found {return {}}
+
+	start := row.y - f32(first) * ROW_STRIDE
+	if len(app.task_lines) > len(lines) && point.y >= start + f32(len(lines)) * ROW_STRIDE {return {}}
+	rank := clamp(int(math.floor((point.y - start + ROW_STRIDE - ROW_HEIGHT / 2) / ROW_STRIDE)), 0, len(lines))
+	y := clamp(start + f32(rank) * ROW_STRIDE - ROW_GAP / 2, view.y + 1, view.y + view.height - 4)
+	before := lines[rank] if rank < len(lines) else -1
+	return {valid = true, before = before, indicator = {view.x, y, view.width, 3}}
 }
 
 draw_drag :: proc(app: ^App, point: rl.Vector2, dimensions: [2]f32) {
@@ -322,11 +431,16 @@ draw_drag :: proc(app: ^App, point: rl.Vector2, dimensions: [2]f32) {
 	if target := drop_target(app, point); target.valid {
 		rl.DrawRectangleRec(target.indicator, raylib_color(palette.controls.accent))
 	}
-	width := min(265, dimensions[0] / 3)
+	width := min(380, dimensions[0] / 2)
 	x := clamp(point.x + 12, 0, dimensions[0] - width)
-	y := clamp(point.y + 12, 0, dimensions[1] - CARD_HEIGHT)
-	rl.DrawRectangleRounded({x + 2, y + 3, width, CARD_HEIGHT}, 0.3, 8, {0, 0, 0, 55})
-	rl.DrawRectangleRounded({x, y, width, CARD_HEIGHT}, 0.3, 8, raylib_color(palette.primary))
-	text := fit_label(app.interface.font, app.document.lines[app.drag.line].text, width - 24, 15)
-	rl.DrawTextEx(app.interface.font, fmt.ctprintf("%s", text), {x + 12, y + 13}, 15, 0, raylib_color(palette.primary_text))
+	y := clamp(point.y + 12, 0, dimensions[1] - ROW_HEIGHT)
+	row := rl.Rectangle{x, y, width, ROW_HEIGHT}
+	roundness :: 2.0 * ROW_RADIUS / ROW_HEIGHT
+	rl.DrawRectangleRounded({x + 2, y + 3, width, ROW_HEIGHT}, roundness, 8, {0, 0, 0, 55})
+	rl.DrawRectangleRounded(row, roundness, 8, raylib_color(palette.card))
+	rl.DrawRectangleRoundedLinesEx(row, roundness, 8, 1, raylib_color(palette.controls.accent))
+	font := app.interface.font
+	text := fit_label(font, app.document.lines[app.drag.line].text, width - 24, TASK_TEXT_SIZE)
+	rl.DrawTextEx(font, fmt.ctprintf("%s", text), {x + 12, y + (ROW_HEIGHT - TASK_TEXT_SIZE) / 2},
+		TASK_TEXT_SIZE, 0, raylib_color(palette.controls.text))
 }

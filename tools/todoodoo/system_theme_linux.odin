@@ -86,4 +86,4 @@ read_portal_theme :: proc() {
 }
 
 // The Linux window manager owns the frame colors.
-apply_native_window_theme :: proc(dark: bool) {}
+apply_native_window_theme :: proc(dark: bool, palette: ^Theme_Palette) {}
