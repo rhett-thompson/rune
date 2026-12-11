@@ -35,12 +35,15 @@ setting with either `true` or `false`; omission inherits the prefab setting.
 ```odin
 ecs.set_enabled(world, entity, false)
 ecs.is_locally_enabled(world, entity) // This entity's authored/runtime setting.
-ecs.is_enabled(world, entity)         // Also checks every ancestor.
+ecs.is_enabled(world, entity)         // Effective setting, including ancestor activation.
 ```
 
 Disabling a parent suspends its descendants without changing their local
 settings. Re-enabling the parent restores only children whose own setting is
 true. Reparenting immediately updates inherited activation.
+
+`ecs.is_enabled` rejects stale handles even when every entity is enabled.
+When the world has no disabled entities, it skips the ancestor walk.
 
 Use `ecs.set_parent` when assembling runtime hierarchies. Parenting leaves
 defers rebuilding the traversal indexes until a caller needs roots or a

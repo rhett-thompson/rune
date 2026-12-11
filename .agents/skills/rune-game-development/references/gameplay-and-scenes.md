@@ -83,6 +83,13 @@ Use `ecs.set_parent` to assemble runtime trees. Leaf attachments defer the
 hierarchy index rebuild until the next root or nonempty child traversal. See
 `docs/entity_features.md`.
 
+Use `ecs.is_enabled` for a retained handle or the starting entity of a subtree.
+It checks liveness and skips the ancestor walk when no entities are disabled.
+During a traversal that skips disabled branches, `ecs.is_locally_enabled` is
+sufficient for each child of an enabled parent while hierarchy and activation
+stay unchanged. See `rune/ecs/activation.odin` and the 2D command collector in
+`rune/render/render.odin`.
+
 Use `ecs.destroy_entities(world, roots)` for bulk cleanup. It removes descendants
 before ancestors, deduplicates overlapping roots, ignores stale/foreign World
 handles, and returns the total entities removed. It borrows the input slice only

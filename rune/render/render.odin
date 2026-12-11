@@ -70,6 +70,17 @@ collect_render_commands_2d :: proc(
 	commands: ^[dynamic]Render_2D_Command,
 ) {
 	if !ecs.is_enabled(world, entity) {return}
+	collect_enabled_commands_2d(world, entity, parent_position, parent_scale, parent_rotation, commands)
+}
+
+@(private)
+collect_enabled_commands_2d :: proc(
+	world: ^ecs.World,
+	entity: ecs.Entity,
+	parent_position, parent_scale: [2]f32,
+	parent_rotation: f32,
+	commands: ^[dynamic]Render_2D_Command,
+) {
 	position := parent_position
 	scale := parent_scale
 	rotation := parent_rotation
@@ -130,7 +141,10 @@ collect_render_commands_2d :: proc(
 		append(commands, Render_2D_Command{entity = entity, kind = .Particles, draw_order = emitter.draw_order})
 	}
 	for child in ecs.child_entities(world, entity) {
-		collect_render_commands_2d(world, child, position, scale, rotation, commands)
+		// This branch's ancestors already passed their activation checks.
+		if ecs.is_locally_enabled(world, child) {
+			collect_enabled_commands_2d(world, child, position, scale, rotation, commands)
+		}
 	}
 }
 

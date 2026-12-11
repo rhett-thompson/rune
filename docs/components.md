@@ -1055,6 +1055,7 @@ The following fields belong to each named instance. Use
 | `sound` | string | One source required | Project-relative sound/music path. |
 | `clips` | array of nonempty strings | One source required | Clip paths. A nonempty list overrides `sound`. |
 | `sequential` | boolean | `false` | Play lists with two or more clips in array order. Otherwise, playback uses the usual single-source or random selection behavior. |
+| `avoid_repeat` | boolean | `false` | When choosing randomly, exclude this player's last successfully started clip if the list contains another path. A list with one distinct path can replay it. |
 | `bus` | `"master"`, `"music"`, `"sfx"`, `"ui"` | `"sfx"` | Mixer bus. |
 | `volume` | number; ≥ 0 | `1` | Base volume multiplier. |
 | `pitch` | number; > 0 | `1` | Base pitch multiplier. |

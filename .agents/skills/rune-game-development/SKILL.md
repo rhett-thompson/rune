@@ -97,6 +97,8 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   clip. It returns elapsed time and duration in seconds and a success flag.
 - Set `AudioPlayer.sequential` for a clip list that should play in authored
   order. `looping` wraps the list after its last clip.
+- Set `AudioPlayer.avoid_repeat` for randomized cues that should skip the
+  last played clip when another path is available.
 - For room reverb, set a send on the selected Rune audio bus with
   `audio.set_bus_reverb`. Keep the listener's environment rules in the game.
 - Configure Box3D through `project.json`'s `physics_3d.worker_count` (1 through

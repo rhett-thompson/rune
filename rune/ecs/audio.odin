@@ -28,6 +28,7 @@ AudioPlayer :: struct {
 	sound:         string,
 	clips:         []string, // Non-empty list overrides sound.
 	sequential:    bool, // Play a multi-clip list in order instead of choosing one per play.
+	avoid_repeat:  bool, // Exclude the last played path when randomly selecting from other clips.
 	volume:        f32,
 	pitch:         f32,
 	random_volume: f32,
@@ -94,6 +95,10 @@ audio_player_from_json :: proc(data: json.Value) -> (AudioPlayer, bool) {
 	}
 	if value, found := object["sequential"]; found {
 		result.sequential, ok = value.(json.Boolean)
+		if !ok {return {}, false}
+	}
+	if value, found := object["avoid_repeat"]; found {
+		result.avoid_repeat, ok = value.(json.Boolean)
 		if !ok {return {}, false}
 	}
 	if value, found := object["volume"]; found {

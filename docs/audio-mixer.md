@@ -220,16 +220,17 @@ looping, pause/resume at a pending transition, and mixed streamed/buffered clips
 ## Random clip players
 
 An `AudioPlayer` can use an arbitrary-length `clips` array instead of a single
-`sound`. With the default `sequential: false`, each explicit
-`rune.play_audio`/`audio.play` call and initial autoplay choose an entry
-uniformly. Consecutive repeats are allowed, and duplicate entries weight the
-selection. A nonempty list overrides `sound`. An empty list requires a valid
-`sound` fallback.
+`sound`. By default, each explicit `rune.play_audio`/`audio.play` call and
+initial autoplay choose an entry uniformly. Set `avoid_repeat: true` to exclude
+the last successfully started path for this player when another path exists.
+Duplicate entries weight the eligible choices. A nonempty list overrides
+`sound`. An empty list requires a valid `sound` fallback.
 
 ```json
 "AudioPlayer": {
   "footsteps": {
     "clips": ["assets/step_1.ogg", "assets/step_2.ogg", "assets/step_3.ogg"],
+    "avoid_repeat": true,
     "buffered": true,
     "volume": 0.5,
     "random_pitch": 0.04,

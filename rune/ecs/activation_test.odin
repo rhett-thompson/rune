@@ -3,6 +3,22 @@ package ecs
 import "core:testing"
 
 @(test)
+empty_disabled_map_still_rejects_invalid_handles :: proc(t: ^testing.T) {
+	w := init(); defer destroy(&w)
+	other := init(); defer destroy(&other)
+	parent, child := create_entity(&w), create_entity(&w)
+	assert(set_parent(&w, child, parent))
+	testing.expect(t, is_enabled(&w, child) && !is_enabled(&w, 0))
+	testing.expect(t, !is_enabled(&w, create_entity(&other)))
+	assert(set_enabled(&w, parent, false))
+	testing.expect(t, !is_enabled(&w, child))
+	assert(set_enabled(&w, parent, true))
+	testing.expect(t, is_enabled(&w, child))
+	assert(destroy_entity(&w, parent))
+	testing.expect(t, !is_enabled(&w, child))
+}
+
+@(test)
 leaf_updates_defer_hierarchy_index_rebuild :: proc(t:^testing.T) {
 	lock_native_physics_test();defer unlock_native_physics_test()
 	w:=init();defer destroy(&w)

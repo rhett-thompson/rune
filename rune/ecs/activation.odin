@@ -9,6 +9,7 @@ is_locally_enabled :: proc(world: ^World, entity: Entity) -> bool {
 // overwriting any child's local setting.
 is_enabled :: proc(world: ^World, entity: Entity) -> bool {
 	if !is_alive(world, entity) {return false}
+	if len(world.disabled_entities) == 0 {return true}
 	for current := entity; current != Entity(0); current = world.parents[current] {
 		if world.disabled_entities[current] {return false}
 	}

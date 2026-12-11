@@ -43,6 +43,7 @@ Audio_Instance :: struct {
 	music:                rl.Music,
 	streaming:            bool,
 	path:                 string,
+	last_played_path:     string, // Preloading or loading a clip does not count as playback.
 	clip_index:           int,
 	sequence_has_next:    bool,
 	started:              bool,
@@ -199,7 +200,7 @@ update :: proc(system: ^Audio_System, world: ^ecs.World, dt: f32 = 0) {
 		instance = system.instances[key]
 		configure_looping(&instance, player)
 		if starting {
-			play_instance(instance)
+			play_instance(&instance)
 			instance.started = true
 		} else if restarting {
 			rl.PlaySound(instance.sound)
@@ -251,7 +252,7 @@ play :: proc(
 	apply_settings(system, world, key, player, listener_entity, listener_found, true)
 	instance = system.instances[key]
 	configure_looping(&instance, player)
-	play_instance(instance)
+	play_instance(&instance)
 	instance.started = true
 	system.instances[key] = instance
 	return true
@@ -412,9 +413,23 @@ advance_clip_sequence :: proc(system: ^Audio_System, key: ecs.Component_Instance
 	return false
 }
 
-select_clip :: proc(player: ecs.AudioPlayer, clip_index: int) -> string {
+select_clip :: proc(player: ecs.AudioPlayer, clip_index: int, last_played_path: string) -> string {
 	if len(player.clips) == 0 {return player.sound}
 	if plays_clip_sequence(player) {return player.clips[clip_index]}
+	if player.avoid_repeat && last_played_path != "" {
+		eligible_count := 0
+		for clip in player.clips {
+			if clip != last_played_path {eligible_count += 1}
+		}
+		if eligible_count > 0 {
+			choice := rl.GetRandomValue(0, i32(eligible_count-1))
+			for clip in player.clips {
+				if clip == last_played_path {continue}
+				if choice == 0 {return clip}
+				choice -= 1
+			}
+		}
+	}
 	return player.clips[rl.GetRandomValue(0, i32(len(player.clips)-1))]
 }
 
@@ -429,7 +444,7 @@ ensure_instance :: proc(system: ^Audio_System, key: ecs.Component_Instance, play
 	instance, found := system.instances[key]
 	compatible := found && same_clip_configuration(instance, player)
 	if compatible && !choose {return true}
-	path := select_clip(player, clip_index)
+	path := select_clip(player, clip_index, instance.last_played_path)
 	if compatible && instance.path == path {
 		if instance.clip_index != clip_index {
 			instance.clip_index = clip_index
@@ -468,7 +483,7 @@ ensure_instance :: proc(system: ^Audio_System, key: ecs.Component_Instance, play
 	// cache and a bounded alias pool, so selecting a new clip never cuts a tail.
 	if found && (!compatible || instance.streaming || streaming) {
 		unload_instance(system, instance)
-		instance, found = {playback_gain=instance.playback_gain}, false
+		instance, found = {playback_gain=instance.playback_gain,last_played_path=instance.last_played_path}, false
 	} else if !found {
 		instance.playback_gain = 1
 	}
@@ -633,6 +648,7 @@ play_one_shot :: proc(
 	rl.SetSoundPitch(voice.sound, max(0.01, player.pitch + voice.pitch_offset))
 	rl.SetSoundPan(voice.sound, pan)
 	rl.PlaySound(voice.sound)
+	instance.last_played_path = voice.path
 	instance.started = true
 	system.instances[key] = instance
 }
@@ -713,8 +729,9 @@ is_streaming_path :: proc(path: string) -> bool {
 	)
 }
 
-play_instance :: proc(instance: Audio_Instance) {
+play_instance :: proc(instance: ^Audio_Instance) {
 	if instance.streaming {rl.PlayMusicStream(instance.music)} else {rl.PlaySound(instance.sound)}
+	instance.last_played_path = instance.path
 }
 
 unload_instance :: proc(system: ^Audio_System, instance: Audio_Instance) {

@@ -651,6 +651,10 @@ Set `AudioPlayer.sequential` to play two or more clips in authored order.
 Autoplay and explicit play start with the first clip, and
 `looping` wraps to the first after the last. A sequence plays one streamed or
 buffered clip at a time. Pausing a streamed clip also retains its sequence index.
+For randomized clip lists, enable `AudioPlayer.avoid_repeat` to exclude the
+last successfully started clip for that player when another path exists.
+A list with one distinct path can replay it. Sequential playback keeps its
+authored order.
 Set `AudioPlayer.buffered` to decode compressed short effects such as Ogg Vorbis
 into memory. Ordinary buffered one-shots can use overlapping voices. The default
 selects playback mode by format.

@@ -7,6 +7,26 @@ import "rune:particles"
 import rl "vendor:raylib"
 
 @(test)
+command_collection_respects_disabled_ancestors_inside_and_above_subtree :: proc(t: ^testing.T) {
+	w := ecs.init(); defer ecs.destroy(&w)
+	r := ecs.init_registry(); defer ecs.destroy_registry(&r)
+	assert(ecs.register_builtin_components(&r))
+	root, branch, leaf := ecs.create_entity(&w), ecs.create_entity(&w), ecs.create_entity(&w)
+	assert(ecs.set_parent(&w, branch, root) && ecs.set_parent(&w, leaf, branch))
+	assert(ecs.add(&w, &r, leaf, ecs.default_shape_renderer_2d()))
+	commands := make([dynamic]Render_2D_Command)
+	defer delete(commands)
+	assert(ecs.set_enabled(&w, branch, false))
+	collect_render_commands_2d(&w, root, {}, {1,1}, 0, &commands)
+	testing.expect(t, len(commands) == 0)
+	collect_render_commands_2d(&w, leaf, {}, {1,1}, 0, &commands)
+	testing.expect(t, len(commands) == 0)
+	assert(ecs.set_enabled(&w, branch, true))
+	collect_render_commands_2d(&w, root, {}, {1,1}, 0, &commands)
+	testing.expect(t, len(commands) == 1 && commands[0].entity == leaf)
+}
+
+@(test)
 scene_pick_2d_matches_draw_order_and_skips_hidden_entities :: proc(t: ^testing.T) {
 	w := ecs.init(); defer ecs.destroy(&w)
 	r := ecs.init_registry(); defer ecs.destroy_registry(&r); assert(ecs.register_builtin_components(&r))
