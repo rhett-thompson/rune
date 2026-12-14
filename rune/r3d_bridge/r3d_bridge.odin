@@ -13,6 +13,9 @@ import rl "vendor:raylib"
 
 Scene3D_Settings :: struct {
 	particle_batches: []Particle3D_Batch,
+	// Optional caller-owned screen pass after height fog and before alpha
+	// blending. Borrowed for this draw on PRE_TRANSPARENCY_SHADERS_SUPPORTED targets.
+	pre_transparency_shader: ^r3d.ScreenShader,
 	// Borrowed world-axis ellipsoids of air distortion, composed after world
 	// transparency and before the foreground overlay and HDR post processing.
 	distortion_volumes: []Distortion_Volume,
@@ -429,7 +432,7 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	draw_particles_3d(ctx,asset_manager,settings.particle_batches,camera)
 	// Fog the opaque background before alpha clouds. Their own ray samples
 	// integrate height fog only up to the sample, never to the sky behind them.
-	chain: [3]^r3d.ScreenShader
+	chain: [4]^r3d.ScreenShader
 	count: i32
 	if prepare_moon_disk(ctx) {chain[count] = ctx.skybox.moon_shader; count += 1}
 	if shafts_enabled {
@@ -437,6 +440,12 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 		chain[count]=ctx.light_shafts_shader;count+=1
 	}
 	if prepare_height_fog(ctx, world, asset_manager, entity, settings.post_processing_override) {chain[count] = ctx.height_fog_shader; count += 1}
+	when PRE_TRANSPARENCY_SHADERS_SUPPORTED {
+		if settings.pre_transparency_shader != nil {
+			chain[count] = settings.pre_transparency_shader
+			count += 1
+		}
+	}
 	if count > 0 {set_pre_transparency_shader_chain(raw_data(chain[:]),count)}
 	grain_enabled:=prepare_film_grain(ctx,world,asset_manager,entity,settings.post_processing_override)
 	if grain_enabled {r3d.SetScreenShaderChain(.FINAL, &ctx.film_grain_shader, 1)}

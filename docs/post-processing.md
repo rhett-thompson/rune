@@ -275,6 +275,23 @@ The bridge clears this chain after each render and releases its cached shaders
 at shutdown. Native `volumetric_fog` remains independent of this composition.
 Other targets retain the previous `SCENE` chain and opaque-depth fog behavior.
 
+## Custom pass before transparency
+
+On targets with `r3d_bridge.PRE_TRANSPARENCY_SHADERS_SUPPORTED` (Windows and
+Linux AMD64), set `Scene3D_Settings.pre_transparency_shader` to a loaded
+`^r3d.ScreenShader`. It runs after the atmospheric effects and before transparent
+surfaces blend. The shader can use `FetchColor(PIXCOORD)`, `SampleColor(uv)`,
+and `SampleDepth(uv)` to displace the visible background with depth checks.
+Scene depth here is the main linear depth, including opaque coverage from
+alpha prepasses. Ordinary alpha surfaces leave this depth untouched.
+
+The caller sets uniforms before drawing and keeps the shader and its samplers
+alive through the draw. Rune clears the chain after each draw. Release the
+shader with `r3d.UnloadScreenShader` before shutting down the bridge.
+Leaving the field nil skips the pass. Unsupported targets ignore it.
+The `tools/post_processing_validation` runtime check covers ordering after
+height fog and clearing the pass between draws.
+
 ## Local air distortion
 
 Games can supply bounded, moving air fields for heat shimmer, exhaust, or similar

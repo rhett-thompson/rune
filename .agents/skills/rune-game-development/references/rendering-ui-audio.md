@@ -111,6 +111,15 @@ to each batch, is reserved on the owner before dispatch, appears in renderer
 memory estimates, and is released at shutdown. Direct CPU helper users also
 delete `Particle_Billboard_Batch.sort_scratch` with their other prepared arrays.
 
+## Custom pass before transparency
+
+When `r3d_bridge.PRE_TRANSPARENCY_SHADERS_SUPPORTED` is true, pass a loaded
+`^r3d.ScreenShader` through `Scene3D_Settings.pre_transparency_shader` to
+sample scene color and main depth after fog, before transparent surfaces.
+Rune borrows the shader for one draw. Keep its samplers alive through that
+draw and unload the shader before bridge shutdown. Other targets ignore
+the field. See `docs/post-processing.md` and `rune/r3d_bridge/r3d_bridge.odin`.
+
 ## Distortion volumes
 
 Pass world-space ellipsoids through `Scene3D_Settings.distortion_volumes` and

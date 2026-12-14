@@ -444,7 +444,16 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 	value.height_fog.density = 0.001
 	value.height_fog.falloff = 0.2
 	assert(ecs.add(&w, registry, e, value))
+	view := bridge.Scene3D_Settings{background_color = rl.BLACK}
+	when bridge.PRE_TRANSPARENCY_SHADERS_SUPPORTED {
+		// Keep the fog's red gradient and mark the first draw in blue.
+		view.pre_transparency_shader = r3d.LoadScreenShaderFromMemory(`void fragment() { COLOR = vec3(FetchColor(PIXCOORD).r, 0.0, 1.0); }`)
+		assert(view.pre_transparency_shader != nil)
+	}
+	screen_pass := view.pre_transparency_shader
+	defer if screen_pass != nil {r3d.UnloadScreenShader(screen_pass)}
 	for pass in 0..<8 {
+		if pass == 1 {view.pre_transparency_shader = nil}
 		if pass == 1 {value.height_fog.enabled = false; assert(ecs.set(&w, e, value))}
 		if pass == 2 {value.height_fog.enabled = true; value.height_fog.falloff = 0; assert(ecs.set(&w, e, value))}
 		if pass == 3 {assert(ecs.remove_component(&w, e, "PostProcessing"))}
@@ -459,7 +468,7 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 		}
 		for _ in 0..<3 {
 			rl.BeginDrawing()
-			assert(bridge.draw_scene_ex(&ctx, &w, nil, {background_color = rl.BLACK}))
+			assert(bridge.draw_scene_ex(&ctx, &w, nil, view))
 			rl.EndDrawing()
 		}
 		assert(ctx.height_fog_shader != nil, "height fog shader must compile on the GPU")
@@ -469,6 +478,8 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 		lower := rl.GetImageColor(image, 160, 220)
 		rl.UnloadImage(image)
 		if pass == 0 {assert(upper.r < 80 && lower.r > 240 && middle.r > upper.r, "height fog must thicken downward")}
+		if pass == 0 && screen_pass != nil {assert(lower.g < 5 && upper.b > 240, "the borrowed pass must see the fogged scene")}
+		if pass == 1 {assert(upper.b == 0, "a draw without the borrowed pass must restore the original sky")}
 		if pass == 1 || pass == 3 {assert(upper.r == 0 && middle.r == 0 && lower.r == 0, "disabled or removed fog must leave no shader chain")}
 		if pass == 2 {assert(upper.r > 150 && middle.r > 150 && lower.r > 150, "zero falloff must give uniform distance fog")}
 		if pass==4 {assert(upper.r>240 && lower.r<80 && middle.r>lower.r,"upper height fog must thicken upward")}

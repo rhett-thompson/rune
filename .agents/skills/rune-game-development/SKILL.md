@@ -207,6 +207,10 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   a supported screen-space effect needs depth excluding entity subtrees.
   Materials and normal scene depth remain unchanged. See the rendering
   reference and `docs/filtered-depth.md` for borrowing, defaults, and ownership.
+- Use `Scene3D_Settings.pre_transparency_shader` for a caller-owned screen
+  pass after fog and before transparent surfaces. See the
+  [rendering reference](references/rendering-ui-audio.md#custom-pass-before-transparency)
+  for platform support and lifetime.
 - Set `PostProcessing.fog.enabled` to `false` to disable distance fog and keep
   its mode and tuning. See `docs/post-processing.md` for defaults and runtime edits.
 - Set `PostProcessing.anti_aliasing` to `"smaa_ultra"` in scene JSON or
