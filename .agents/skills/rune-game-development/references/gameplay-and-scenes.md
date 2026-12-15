@@ -101,7 +101,12 @@ their `recursive` option. See `docs/entity_features.md` and
 `AudioPlayer` is repeatable: its JSON object contains named instances. Use
 `ecs.get_audio_player`/`ecs.set_audio_player` and address playback by entity plus
 instance name through `rune.play_audio`/`rune.stop_audio`; single-instance typed
-access is not its interface. See `docs/audio-mixer.md`.
+access is not its interface. For project-specific mixer groups, declare names
+in `project.json`'s `audio_buses` and reference them with each player's `bus`.
+Use the engine registry or `ecs.init_registry(project.audio_buses)` in a
+standalone tool so prefab instantiation and scene loading recognize them.
+See [custom audio buses](rendering-ui-audio.md#custom-audio-buses) and
+`docs/audio-mixer.md`.
 
 ## Register before loading
 

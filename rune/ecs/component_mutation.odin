@@ -81,17 +81,21 @@ component_value_valid :: proc(value: $T) -> bool {
 	} else when T == SpriteAnimator {
 		return value.animation != "" && value.clip != "" && value.speed > 0 && !math.is_inf(value.speed)
 	} else when T == AudioPlayer {
-		if value.bus < .master || value.bus > .ui {return false}
-		for clip in value.clips {if clip == "" {return false}}
-		return (value.sound != "" || len(value.clips) > 0) && finite_nonnegative(value.volume) && value.pitch > 0 && !math.is_inf(value.pitch) &&
-		       finite_nonnegative(value.random_volume) && finite_nonnegative(value.random_pitch) && value.max_voices >= 1 &&
-		       finite_nonnegative(value.fade_out_on_stop) &&
-		       finite_nonnegative(value.min_distance) && value.max_distance >= value.min_distance && !math.is_inf(value.max_distance)
+		return audio_player_valid(value)
 	} else when T == CharacterController {
 		return value.radius > 0 && value.height > 0 && value.eye_height > 0 && value.eye_height <= value.height &&
 		       value.gravity > 0 && value.jump_speed > 0
 	}
 	return true
+}
+
+audio_player_valid :: proc(value: AudioPlayer, audio_buses: []string = nil) -> bool {
+	if value.bus < .master || int(value.bus) >= Builtin_Audio_Bus_Count + len(audio_buses) {return false}
+	for clip in value.clips {if clip == "" {return false}}
+	return (value.sound != "" || len(value.clips) > 0) && finite_nonnegative(value.volume) && value.pitch > 0 && !math.is_inf(value.pitch) &&
+	       finite_nonnegative(value.random_volume) && finite_nonnegative(value.random_pitch) && value.max_voices >= 1 &&
+	       finite_nonnegative(value.fade_out_on_stop) &&
+	       finite_nonnegative(value.min_distance) && value.max_distance >= value.min_distance && !math.is_inf(value.max_distance)
 }
 
 finite_nonnegative :: proc(value: f32) -> bool {

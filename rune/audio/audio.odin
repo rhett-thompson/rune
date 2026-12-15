@@ -75,7 +75,9 @@ Audio_System :: struct {
 	force_preloaded_spatial_updates: bool, // Development benchmark control.
 }
 
-init :: proc(project_root: string) -> Audio_System {
+// Use the same validated project.audio_buses list as the component registry.
+// The system copies these names at startup and keeps the routing table fixed.
+init :: proc(project_root: string, audio_buses: []string = nil) -> Audio_System {
 	arena, _ := mem.new(mem.Dynamic_Arena)
 	assert(arena != nil)
 	mem.dynamic_arena_init(arena)
@@ -84,7 +86,7 @@ init :: proc(project_root: string) -> Audio_System {
 	if opened_device {rl.InitAudioDevice()}
 	available := rl.IsAudioDeviceReady()
 	system := Audio_System {
-		mixer            = default_mixer(),
+		mixer            = project_mixer(audio_buses, mem.dynamic_arena_allocator(arena)),
 		instances        = make(map[ecs.Component_Instance]Audio_Instance),
 		buffered_sources = make(map[string]Buffered_Source),
 		retained_strings = make(map[string]string),

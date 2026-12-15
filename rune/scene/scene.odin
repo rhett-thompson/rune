@@ -96,8 +96,7 @@ Load_Options :: struct {
 }
 
 // load reads a scene document and returns the fully instantiated runtime World.
-// The caller supplies the engine's component registry so built-ins and any
-// game-defined component registrations are shared with the loaded scene.
+// The registry supplies component registrations and the project's audio bus names.
 load :: proc(path: string, registry: ^ecs.Component_Registry) -> (ecs.World, bool) {
 	return load_with_layers(path, registry, nil)
 }
@@ -116,7 +115,8 @@ load_with_layers :: proc(
 	bool,
 ) {
 	clear_load_error()
-	validation_report := validation.validate_scene_with_layers(path, layer_names)
+	audio_buses := registry.audio_buses if registry != nil else nil
+	validation_report := validation.validate_scene_with_layers(path, layer_names, audio_buses)
 	defer validation.destroy_report(&validation_report)
 	if !validation.is_valid(&validation_report) {
 		if len(validation_report.diagnostics) > 0 {

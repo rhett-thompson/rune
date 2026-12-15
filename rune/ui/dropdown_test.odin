@@ -55,6 +55,45 @@ dropdown_pointer_selection_floats_without_moving_actions :: proc(t:^testing.T) {
 }
 
 @(test)
+dropdown_visible_selection_keeps_rows_in_place_while_opening :: proc(t:^testing.T) {
+	ctx:Context
+	if !testing.expect(t,init(&ctx,measure=dropdown_test_measure)) {return}
+	defer destroy(&ctx)
+	ctx.style.height=30
+	state:Dropdown;selection:=1
+	options:=[]string{"First","Second","Third"}
+	dropdown_test_layout(&ctx,&state,&selection,options=options)
+	dropdown_test_layout(&ctx,&state,&selection,{activate=true},options=options)
+	first,found:=bounds(&ctx,"choice_option_0")
+	if !testing.expect(t,state.open && found) {return}
+	dropdown_test_layout(&ctx,&state,&selection,options=options)
+	row,_:=bounds(&ctx,"choice_option_0")
+	testing.expect(t,row==first,"Revealing a visible selection must keep the first row under the pointer")
+	point:=[2]f32{first.x+first.width*0.5,first.y+first.height*0.5}
+	dropdown_test_layout(&ctx,&state,&selection,{pointer=point,pointer_down=true},options=options)
+	changed,_:=dropdown_test_layout(&ctx,&state,&selection,{pointer=point},options=options)
+	testing.expect(t,changed && !state.open && selection==0)
+}
+
+@(test)
+dropdown_wheel_scroll_takes_precedence_over_opening_selection :: proc(t:^testing.T) {
+	ctx:Context
+	if !testing.expect(t,init(&ctx,measure=dropdown_test_measure)) {return}
+	defer destroy(&ctx)
+	ctx.style.height=30
+	state:Dropdown;selection:=1
+	dropdown_test_layout(&ctx,&state,&selection)
+	dropdown_test_layout(&ctx,&state,&selection,{activate=true})
+	viewport,found:=bounds(&ctx,"choice_options")
+	if !testing.expect(t,state.open && found) {return}
+	// Wheel over the gap between options on the first frame after opening.
+	point:=[2]f32{viewport.x+viewport.width*0.5,viewport.y+36}
+	dropdown_test_layout(&ctx,&state,&selection,{pointer=point,scroll={0,-10}})
+	row,_:=bounds(&ctx,"choice_option_7")
+	testing.expect(t,row.y+row.height<=viewport.y+viewport.height && selection==1)
+}
+
+@(test)
 dropdown_nested_scroll_popup_draws_and_selects_beyond_parent_clip :: proc(t:^testing.T) {
 	ctx:Context;testing.expect(t,init(&ctx,measure=dropdown_test_measure));defer destroy(&ctx)
 	ctx.style.height=30

@@ -9,6 +9,20 @@
     "name": { "type": "string", "minLength": 1 },
     "startup_scene": { "type": "string", "minLength": 1 },
     "input": { "type": "string", "description": "Optional input mapping path. Omit or leave empty for projects without mapped input." },
+    "audio_buses": {
+      "type": "array",
+      "description": "Additional case-sensitive audio bus names. Rune supplies master, music, sfx, ui, dialogue, and ambience.",
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "allOf": [
+          { "not": { "pattern": "^\\s|\\s$" } },
+          { "not": { "enum": ["master", "music", "sfx", "ui", "dialogue", "ambience"] } }
+        ]
+      }
+    },
     "background_color": { "$ref": "#/$defs/color" },
     "render_2d": {
       "type": "object",

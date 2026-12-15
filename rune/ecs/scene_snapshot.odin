@@ -2,6 +2,7 @@ package ecs
 
 import "core:encoding/json"
 import "core:mem"
+import "core:slice"
 import "core:strings"
 
 // The authored baseline is independent of entities/components added by game
@@ -105,6 +106,8 @@ retain_scene_string :: proc(world: ^World, value: string) -> string {
 // baseline and new scene. Runtime additions are preserved. Manually built
 // Worlds without a captured baseline retain the strict whole-World comparison.
 apply_value_snapshot :: proc(world: ^World, snapshot: ^World) -> bool {
+	// A value reload copies player IDs directly, so their project ordering must match.
+	if len(snapshot.audio_players) > 0 && !slice.equal(world.audio_buses, snapshot.audio_buses) {return false}
 	entity_translation := make(map[Entity]Entity, context.temp_allocator)
 	if !build_snapshot_entity_translation(world, snapshot, &entity_translation) {
 		return false

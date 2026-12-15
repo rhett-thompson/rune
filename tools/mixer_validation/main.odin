@@ -43,13 +43,14 @@ main :: proc() {
 
 runtime_test :: proc() {
 	audio_device_lifecycle_test()
-	registry := ecs.init_registry()
+	buses := []string{"footsteps", "weather"}
+	registry := ecs.init_registry(buses)
 	defer ecs.destroy_registry(&registry)
 	assert(ecs.register_builtin_components(&registry))
 	world, ok := scene.load("examples/audio_components/scenes/main.scene.json",&registry)
 	assert(ok)
 	defer ecs.destroy(&world)
-	system := audio.init("examples/audio_components")
+	system := audio.init("examples/audio_components", buses)
 	defer audio.shutdown(&system)
 	assert(system.available)
 	master := rl.GetMasterVolume()
@@ -58,7 +59,10 @@ runtime_test :: proc() {
 	defer rl.SetMasterVolume(master)
 	entity, found := ecs.find_entity_by_id(&world,"bell_sphere")
 	assert(found)
-	reverb_runtime_test(&system, &world, entity)
+	footsteps, has_footsteps := audio.find_bus(&system.mixer, "footsteps")
+	weather, has_weather := audio.find_bus(&system.mixer, "weather")
+	assert(has_footsteps && has_weather && footsteps != weather)
+	reverb_runtime_test(&system, &world, entity, footsteps, weather)
 	audio.set_bus_volume(&system.mixer,.master,0) // Exercise native playback silently.
 	for _ in 0..<3 {assert(audio.play(&system,&world,entity,"bell"))}
 	key := ecs.Component_Instance{entity=entity,name="bell"}
@@ -76,7 +80,7 @@ runtime_test :: proc() {
 	assert(ecs.remove_component_instance(&world,entity,"AudioPlayer","bell"))
 	audio.update(&system,&world,0.5)
 	assert(len(system.instances)==0)
-	rebind_runtime_test(&system,&registry)
+	rebind_runtime_test(&system, &registry, footsteps, weather)
 }
 
 reverb_frames: u32
@@ -108,25 +112,49 @@ reverb_output_has_signal :: proc(minimum_frames: u32) -> bool {
 	return sync.atomic_load(&reverb_has_signal) != 0
 }
 
-reverb_runtime_test :: proc(system: ^audio.Audio_System, world: ^ecs.World, entity: ecs.Entity) {
+reverb_runtime_test :: proc(system: ^audio.Audio_System, world: ^ecs.World, entity: ecs.Entity, footsteps, weather: audio.Bus) {
 	player, found := ecs.get_audio_player(world, entity, "bell")
 	assert(found)
 	defer assert(ecs.set_audio_player(world, entity, "bell", player))
 	assert(audio.set_bus_reverb(system, .sfx, 0.8))
-	for bus in ([2]audio.Bus{.ui, .sfx}) {
+	assert(audio.set_bus_reverb(system, .ambience, 0.8))
+	assert(audio.set_bus_reverb(system, weather, 0.8))
+	for bus in ([]audio.Bus{.ui, footsteps, .dialogue, .ambience, weather, .sfx}) {
 		configured := player
 		configured.bus, configured.spatial, configured.random_pitch = bus, false, 0
 		assert(ecs.set_audio_player(world, entity, "bell", configured))
 		assert(audio.play(system, world, entity, "bell"))
 		assert(reverb_output_has_signal(8192), "the buffered alias plays normally on its bus")
+		if bus == footsteps || bus == .dialogue {
+			assert(audio.play(system, world, entity, "bell"))
+			assert(audio.mute_bus(&system.mixer, bus, true))
+			audio.update(system, world, 0)
+			assert(!reverb_output_has_signal(2048), "muting a bus silences overlapping aliases")
+			assert(audio.mute_bus(&system.mixer, bus, false))
+			audio.update(system, world, 0)
+			assert(reverb_output_has_signal(2048), "unmuting restores the playing voices")
+		}
 		assert(audio.stop(system, entity, "bell", 0))
 		assert(!audio.is_playing(system, entity, "bell"))
-		assert(reverb_output_has_signal(2048) == (bus == .sfx), "only the selected bus has a tail after the alias stops")
+		has_send := bus == .sfx || bus == .ambience || bus == weather
+		assert(reverb_output_has_signal(2048) == has_send, "only buses with sends have a reverb tail")
+		if bus == .ambience || bus == weather {
+			assert(audio.mute_bus(&system.mixer, bus, true))
+			audio.update(system, world, 0)
+			assert(!reverb_output_has_signal(2048), "muting a bus silences its return independently")
+		}
 	}
-	fmt.println("Audio reverb runtime: native one-shot, isolated bus and tail after stop passed")
+	assert(audio.mute_bus(&system.mixer, .ambience, false))
+	assert(audio.mute_bus(&system.mixer, weather, false))
+	fmt.println("Audio reverb runtime: overlapping voices, custom bus isolation and reverb tails passed")
 }
 
-rebind_runtime_test :: proc(system: ^audio.Audio_System, registry: ^ecs.Component_Registry) {
+rebind_runtime_test :: proc(system: ^audio.Audio_System, registry: ^ecs.Component_Registry, footsteps, weather: audio.Bus) {
+	assert(audio.set_bus_volume(&system.mixer, .master, 0.5))
+	assert(audio.set_bus_volume(&system.mixer, .dialogue, 0.5))
+	assert(audio.set_bus_volume(&system.mixer, footsteps, 0.5))
+	assert(audio.set_bus_volume(&system.mixer, .ambience, 0.25))
+	assert(audio.set_bus_volume(&system.mixer, weather, 0.25))
 	for streaming in ([2]bool{false,true}) {
 		previous, previous_ok := scene.load("examples/audio_components/scenes/main.scene.json",registry)
 		next, next_ok := scene.load("examples/audio_components/scenes/main.scene.json",registry)
@@ -138,11 +166,14 @@ rebind_runtime_test :: proc(system: ^audio.Audio_System, registry: ^ecs.Componen
 		configured.spatial=false; configured.random_pitch=0; configured.pitch=1
 		configured.looping=streaming; configured.play_on_start=streaming
 		if streaming {configured.sound="../asteroids/assets/music.mp3"}
+		configured.bus = .dialogue if streaming else footsteps
 		assert(ecs.set_audio_player(&previous,source,"bell",configured))
+		configured.bus = .ambience if streaming else weather
 		assert(ecs.set_audio_player(&next,destination,"bell",configured))
 		for _ in 0..<(1 if streaming else 3) {assert(audio.play(system,&previous,source,"bell"))}
 		for _ in 0..<8 {audio.update(system,&previous,0.02); time.sleep(20*time.Millisecond)}
 		before := system.instances[ecs.Component_Instance{entity=source,name="bell"}]
+		assert(before.volume == configured.volume * 0.25, "playback combines bus and master gain")
 		elapsed_before, duration_before, timing_available := audio.stream_time(system,source,"bell")
 		assert(timing_available==streaming, "only streamed clips expose playback time")
 		if streaming {
@@ -159,6 +190,7 @@ rebind_runtime_test :: proc(system: ^audio.Audio_System, registry: ^ecs.Componen
 		ecs.destroy(&previous)
 		audio.update(system,&next,0.02)
 		after := system.instances[ecs.Component_Instance{entity=destination,name="bell"}]
+		assert(after.volume == configured.volume * 0.125, "rebound playback uses the destination's bus")
 		assert(len(system.instances)==1 && audio.is_playing(system,destination,"bell"))
 		if streaming {
 			elapsed_after, duration_after, timing_after := audio.stream_time(system,destination,"bell")
@@ -234,7 +266,7 @@ clip_configuration_test :: proc() {
 	for &clip in clips {clip = "many.wav"}
 	player := ecs.default_audio_player()
 	player.clips = clips
-	assert(audio.select_clip(player, 0) == "many.wav")
+	assert(audio.select_clip(player, 0, "") == "many.wav")
 	fmt.println("Audio clips: single/list configuration and arbitrary clip counts passed")
 }
 

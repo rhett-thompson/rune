@@ -42,17 +42,21 @@ main :: proc() {
 	output:=resolve(root,config.output)
 	scene_path:=resolve(root,config.scene)
 	if !strings.has_suffix(output,".navmesh.json") || output==scene_path {fail("output must be a separate .navmesh.json asset")}
-	registry:=ecs.init_registry();defer ecs.destroy_registry(&registry)
-	if !ecs.register_builtin_components(&registry) {fail("could not register built-in components")}
-	// Use the project's named layers when loading scenes, without initializing
+	// Use the project's named layers and audio buses without initializing
 	// a window or requiring unrelated renderer/input assets to be available.
 	project_path:=resolve(root,"project.json")
-	project:struct {layers:map[string]u8}
+	project:struct {layers:map[string]u8, audio_buses:[]string}
 	if os.exists(project_path) {
 		project_bytes,project_error:=os.read_entire_file(project_path,context.temp_allocator)
-		if project_error!=nil || json.unmarshal(project_bytes,&project,allocator=context.temp_allocator)!=nil {fail("could not read project layer table")}
+		if project_error!=nil || json.unmarshal(project_bytes,&project,allocator=context.temp_allocator)!=nil {fail("could not read project layers or audio buses")}
 		for name,index in project.layers {if name=="" || index>63 || (index==0 && name!="Default") {fail("invalid project layer table")}}
+		for name,i in project.audio_buses {
+			_,duplicate:=ecs.find_audio_bus(name,project.audio_buses[:i])
+			if duplicate || !ecs.valid_custom_audio_bus_name(name) {fail("invalid project audio bus name")}
+		}
 	}
+	registry:=ecs.init_registry(project.audio_buses);defer ecs.destroy_registry(&registry)
+	if !ecs.register_builtin_components(&registry) {fail("could not register built-in components")}
 	world,loaded:=scene.load_with_layers(scene_path,&registry,project.layers,scene.Load_Options{
 		skip_unregistered_components=true,
 		on_skipped_component=warn_skipped_component,

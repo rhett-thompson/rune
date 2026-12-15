@@ -1,6 +1,8 @@
 package ecs
 
 import "core:encoding/json"
+import "core:mem"
+import "core:strings"
 
 // AudioListener identifies the entity used as the scene's audio reference
 // point. It normally shares an entity with the active camera, but that is a
@@ -9,16 +11,47 @@ AudioListener :: struct {
 	active: bool,
 }
 
-Audio_Bus :: enum {master, music, sfx, ui}
+// Built-ins have stable IDs. Additional IDs follow them in project order.
+// Only names are portable between projects or across restarts.
+Audio_Bus :: enum {master, music, sfx, ui, dialogue, ambience}
+Builtin_Audio_Bus_Count :: len(Audio_Bus)
 
-audio_bus_name :: proc(bus: Audio_Bus) -> string {
-	switch bus {
-	case .master: return "master"
-	case .music: return "music"
-	case .sfx: return "sfx"
-	case .ui: return "ui"
+audio_bus_name :: proc(bus: Audio_Bus, audio_buses: []string = nil) -> string {
+	if bus >= .master && int(bus) < Builtin_Audio_Bus_Count {
+		names := [Audio_Bus]string{
+			.master = "master", .music = "music", .sfx = "sfx", .ui = "ui",
+			.dialogue = "dialogue", .ambience = "ambience",
+		}
+		return names[bus]
+	}
+	if int(bus) >= Builtin_Audio_Bus_Count {
+		index := int(bus) - Builtin_Audio_Bus_Count
+		if index < len(audio_buses) {return audio_buses[index]}
 	}
 	return ""
+}
+
+find_audio_bus :: proc(name: string, audio_buses: []string = nil) -> (Audio_Bus, bool) {
+	for bus in Audio_Bus {
+		if name == audio_bus_name(bus) {return bus, true}
+	}
+	for custom_name, index in audio_buses {
+		if name == custom_name {return Audio_Bus(Builtin_Audio_Bus_Count + index), true}
+	}
+	return Audio_Bus(-1), false
+}
+
+valid_custom_audio_bus_name :: proc(name: string) -> bool {
+	_, builtin := find_audio_bus(name)
+	return !builtin && name != "" && strings.trim_space(name) == name
+}
+
+// Each owner keeps its own immutable table for the lifetime of its arena.
+clone_audio_buses :: proc(audio_buses: []string, allocator: mem.Allocator) -> []string {
+	if len(audio_buses) == 0 {return nil}
+	names := make([]string, len(audio_buses), allocator)
+	for name, i in audio_buses {names[i], _ = strings.clone(name, allocator)}
+	return names
 }
 
 // AudioPlayer describes audio emitted by an entity. Compressed formats such as
@@ -63,7 +96,7 @@ audio_listener_from_json :: proc(data: json.Value) -> (AudioListener, bool) {
 	return result, true
 }
 
-audio_player_from_json :: proc(data: json.Value) -> (AudioPlayer, bool) {
+audio_player_from_json :: proc(data: json.Value, audio_buses: []string = nil) -> (AudioPlayer, bool) {
 	object, ok := data.(json.Object)
 	if !ok {return {}, false}
 
@@ -71,13 +104,8 @@ audio_player_from_json :: proc(data: json.Value) -> (AudioPlayer, bool) {
 	if value, found := object["bus"]; found {
 		name, valid := value.(json.String)
 		if !valid {return {}, false}
-		switch name {
-		case "master": result.bus = .master
-		case "music": result.bus = .music
-		case "sfx": result.bus = .sfx
-		case "ui": result.bus = .ui
-		case: return {}, false
-		}
+		result.bus, valid = find_audio_bus(name, audio_buses)
+		if !valid {return {}, false}
 	}
 	if value, found := object["sound"]; found {
 		result.sound, ok = value.(json.String)
@@ -144,7 +172,7 @@ audio_player_from_json :: proc(data: json.Value) -> (AudioPlayer, bool) {
 	}
 	if value, found := object["play_on_start"];
 	   found {result.play_on_start, ok = value.(json.Boolean); if !ok {return {}, false}}
-	return result, component_value_valid(result)
+	return result, audio_player_valid(result, audio_buses)
 }
 
 // JSON parsing borrows clip strings and temporary slice storage. World entry

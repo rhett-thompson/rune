@@ -3,6 +3,28 @@ package audio
 import "core:testing"
 
 @(test)
+custom_reverb_return_follows_its_own_bus_and_master :: proc(t: ^testing.T) {
+	system := Audio_System{mixer = project_mixer([]string{"voice", "rain"}, context.temp_allocator)}
+	rain, ok := find_bus(&system.mixer, "rain")
+	testing.expect(t, ok && set_bus_reverb(&system, rain, 0) && system.reverb == nil)
+
+	// Supply effect slots directly to exercise owner-thread updates without a device.
+	state := Reverb_State{buses = make([]^Bus_Reverb, bus_count(&system.mixer), context.temp_allocator)}
+	effect: Bus_Reverb
+	state.buses[int(rain)] = &effect
+	system.reverb = &state
+	testing.expect(t, set_bus_reverb(&system, rain, 0.25) && transmute(f32)effect.target_bits == 0.25)
+	assert(set_bus_volume(&system.mixer, rain, 0.5))
+	assert(set_bus_volume(&system.mixer, .master, 0.5))
+	assert(mute_bus(&system.mixer, .sfx, true))
+	update_reverb_gains(&system)
+	testing.expect(t, transmute(f32)effect.return_gain_bits == 0.25)
+	assert(mute_bus(&system.mixer, rain, true))
+	update_reverb_gains(&system)
+	testing.expect(t, transmute(f32)effect.return_gain_bits == 0)
+}
+
+@(test)
 reverb_send_validation :: proc(t: ^testing.T) {
 	system := Audio_System{mixer = default_mixer()}
 	testing.expect(t, set_bus_reverb(&system, .sfx, 0), "A dry request needs no audio device or allocation")

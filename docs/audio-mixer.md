@@ -1,11 +1,14 @@
 # Audio mixer buses
 
-Each Rune audio system owns a runtime mixer with `master`, `music`, `sfx`, and
-`ui` buses. All start at volume 1, unmuted. Scene audio routes through SFX unless
-`AudioPlayer.bus` specifies another bus:
+Each Rune audio system owns a runtime mixer with six built-in buses,
+`master`, `music`, `sfx`, `ui`, `dialogue`, and `ambience`.
+All buses start at volume 1, unmuted.
+Scene audio defaults to SFX. Set `AudioPlayer.bus` to choose a different bus.
 
 ```json
 "AudioPlayer": {
+  "greeting": { "sound": "assets/hello.wav", "bus": "dialogue" },
+  "waves": { "sound": "assets/waves.ogg", "bus": "ambience", "looping": true },
   "theme": { "sound": "assets/theme.ogg", "bus": "music", "volume": 0.7,
              "looping": true, "play_on_start": true }
 }
@@ -16,6 +19,8 @@ import "rune:audio"
 
 audio.set_bus_volume(&game.audio.mixer, .master, 0.8)
 audio.set_bus_volume(&game.audio.mixer, .music, 0.5)
+audio.set_bus_volume(&game.audio.mixer, .dialogue, 0.9)
+audio.set_bus_volume(&game.audio.mixer, .ambience, 0.6)
 audio.mute_bus(&game.audio.mixer, .sfx, true)
 audio.fade_bus(&game.audio.mixer, .music, 0, 2.0)
 ```
@@ -52,6 +57,70 @@ raylib's own master gain is an additional output gain if the game changes it.
 The Audio Components example demonstrates SFX controls: M toggles mute, F fades
 out over two seconds, R restores volume, and left-click plays the bell. The Clay
 example's volume slider controls the master bus.
+
+## Custom buses
+
+List additional names in the top-level `audio_buses` array in `project.json`.
+For example, this project adds a weather bus to control rain separately
+from other background sounds.
+
+```json
+{
+  "name": "Coastal Walk",
+  "window": {},
+  "startup_scene": "scenes/main.scene.json",
+  "audio_buses": ["weather"]
+}
+```
+
+Omit the array or use `[]` for the six defaults. Names are case-sensitive
+and must be unique, nonempty, and free of leading or trailing whitespace.
+Rune rejects built-in names in the array and unknown bus names on players.
+If an older project lists `"dialogue"` or `"ambience"` in `audio_buses`,
+remove those entries. Keep the same `bus` names on the players.
+Restart the game after editing the list. Scene and prefab reloads can switch
+players between any buses already declared.
+
+In a scene or prefab, use the name on each player in the `components` map.
+
+```json
+{
+  "AudioPlayer": {
+    "rain": { "sound": "assets/rain.ogg", "bus": "weather", "looping": true },
+    "waves": { "sound": "assets/waves.ogg", "bus": "ambience", "looping": true }
+  }
+}
+```
+
+Look up a name once and use the returned `audio.Bus` with the usual controls.
+Each custom bus feeds master directly. Muting ambience silences the waves
+while the rain keeps playing.
+
+```odin
+if weather, found := audio.find_bus(&game.audio.mixer, "weather"); found {
+    audio.set_bus_volume(&game.audio.mixer, weather, 0.8)
+    audio.set_bus_reverb(&game.audio, weather, 0.15)
+}
+```
+
+The same handle works with `audio.mute_bus`, `audio.fade_bus`, `audio.bus_gain`
+and `AudioPlayer.bus` via `ecs.set_audio_player`. Read a volume and mute snapshot
+with `state, ok := audio.bus_state(&game.audio.mixer, weather)`. The
+`mixer.buses` array covers only the built-ins. Use `game.project.audio_buses`
+to enumerate custom names and `audio.bus_name(&game.audio.mixer, player.bus)`
+to get the borrowed name for either kind of bus.
+
+Custom handles depend on the project's declaration order. Store names in game settings
+and resolve them again at startup. Component inspection and checkpoints that
+include `AudioPlayer` preserve the name. Mixer volumes and fades live only in
+the audio system.
+
+Rune configures the registry and mixer automatically. Standalone tools can use
+`ecs.init_registry(project.audio_buses)` before registering built-ins and
+`audio.init(project_directory, project.audio_buses)` for playback. Both copy
+the validated names in order. For direct decoding or validation, pass the list
+to `ecs.audio_player_from_json(data, project.audio_buses)` or
+`validation.validate_scene_with_layers(path, project.layers, project.audio_buses)`.
 
 ## Playback gain
 

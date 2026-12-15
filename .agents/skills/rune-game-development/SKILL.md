@@ -99,6 +99,10 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   order. `looping` wraps the list after its last clip.
 - Set `AudioPlayer.avoid_repeat` for randomized cues that should skip the
   last played clip when another path is available.
+- Declare additional names in `project.json`'s `audio_buses` array, set
+  `AudioPlayer.bus` by name in scenes, and use `audio.find_bus` to get a
+  mixer handle. The built-ins are `master`, `music`, `sfx` (default), `ui`,
+  `dialogue`, and `ambience`. See [custom buses](references/rendering-ui-audio.md#custom-audio-buses).
 - For room reverb, set a send on the selected Rune audio bus with
   `audio.set_bus_reverb`. Keep the listener's environment rules in the game.
 - Configure Box3D through `project.json`'s `physics_3d.worker_count` (1 through

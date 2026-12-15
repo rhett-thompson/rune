@@ -20,6 +20,11 @@ serialization, inspection, and checkpoint saves support their documented runtime
 uses without making a World the authoring source. See the
 [scene authoring boundary](README.md#scene-authoring-boundary).
 
+Standalone tools that load project scenes should pass `project.audio_buses`
+to `ecs.init_registry` and `project.layers` to `scene.load_with_layers`.
+Keep the bus order consistent with the mixer. See
+[custom audio buses](docs/audio-mixer.md#custom-buses).
+
 Keep this guidance, the relevant skills, and affected reference notes current in
 the same change when relevant code or API contracts, ownership or coordinate
 conventions, dependency pins or native artifacts, or build/test workflows change.

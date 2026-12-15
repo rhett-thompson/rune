@@ -184,6 +184,7 @@ validate_project :: proc(project_path: string) -> Report {
 	validate_render_2d(&report, project_path, project)
 	validate_project_runtime_settings(&report, project_path, project)
 	layers := validate_layers(&report, project_path, project)
+	audio_buses := validate_audio_buses(&report, project_path, project)
 	if input_ok && len(input_path) > 0 {
 		resolved_input := path_from(&report, project_directory, input_path)
 		if !file_exists(
@@ -196,6 +197,7 @@ validate_project :: proc(project_path: string) -> Report {
 			path_from(&report, project_directory, startup_scene),
 			layers,
 			project_directory,
+			audio_buses,
 		)
 	}
 	return report
@@ -288,16 +290,47 @@ validate_layers :: proc(report: ^Report, file: string, project: json.Object) -> 
 	return result
 }
 
+validate_audio_buses :: proc(report: ^Report, file: string, project: json.Object) -> []string {
+	items, ok := array_field(report, file, "$", project, "audio_buses", false)
+	if !ok || len(items) == 0 {return nil}
+	allocator := report_allocator(report)
+	names := make([]string, len(items), allocator)
+	seen := make(map[string]bool, allocator)
+	count := 0
+	for item, index in items {
+		name, is_string := item.(json.String)
+		if !is_string || !ecs.valid_custom_audio_bus_name(name) {
+			message := "must be a non-empty string without surrounding whitespace"
+			if _, builtin := ecs.find_audio_bus(name); builtin {
+				message = fmt.tprintf("%q is a built-in audio bus. Remove it from audio_buses and use it directly in AudioPlayer.bus", name)
+			}
+			add(report, file, index_path("$.audio_buses", index), message)
+			continue
+		}
+		if seen[name] {
+			add(report, file, index_path("$.audio_buses", index), fmt.tprintf("duplicate audio bus %q", name))
+			continue
+		}
+		seen[name] = true
+		names[count] = name
+		count += 1
+	}
+	return names[:count]
+}
+
 validate_scene :: proc(scene_path: string) -> Report {
 	return validate_scene_with_layers(scene_path, nil)
 }
 
-// validate_scene_with_layers additionally checks scene layer names against the
-// project's declared layer table. Standalone tools can pass nil when only the
-// built-in Default layer is available.
-validate_scene_with_layers :: proc(scene_path: string, layers: map[string]u8) -> Report {
+// A nil layer table skips layer name checks. Omit audio_buses to allow only
+// built-in buses, or pass the additional names declared by the project.
+validate_scene_with_layers :: proc(
+	scene_path: string,
+	layers: map[string]u8,
+	audio_buses: []string = nil,
+) -> Report {
 	report := init_report()
-	validate_scene_at(&report, scene_path, layers, "")
+	validate_scene_at(&report, scene_path, layers, "", audio_buses)
 	return report
 }
 
@@ -306,6 +339,7 @@ validate_scene_at :: proc(
 	scene_path: string,
 	layers: map[string]u8,
 	project_directory: string,
+	audio_buses: []string = nil,
 ) {
 	scene, ok := read_json_object(scene_path, report)
 	if !ok {return}
@@ -327,6 +361,7 @@ validate_scene_at :: proc(
 			project_directory,
 			layers,
 			&ids,
+			audio_buses,
 		)
 	}
 }
@@ -338,6 +373,7 @@ validate_entity :: proc(
 	scene_directory, project_directory: string,
 	layers: map[string]u8,
 	ids: ^map[string]bool,
+	audio_buses: []string = nil,
 ) {
 	entity, ok := value.(json.Object)
 	if !ok {add(report, file, path, "must be an object"); return}
@@ -348,11 +384,13 @@ validate_entity :: proc(
 	validate_entity_layers(report, file, path, entity, layers)
 	validate_enabled(report, file, path, entity)
 	components, components_ok := object_field(report, file, path, entity, "components", false)
-	if components_ok {validate_components(report, file, field_path(path, "components"), components, project_directory)}
+	if components_ok {
+		validate_components(report, file, field_path(path, "components"), components, project_directory, audio_buses)
+	}
 	if prefab_path, prefab_ok := string_field(report, file, path, entity, "prefab", false);
 	   prefab_ok && len(prefab_path) > 0 {
 		resolved_prefab := path_from(report, scene_directory, prefab_path)
-		validate_prefab(report, resolved_prefab, project_directory)
+		validate_prefab(report, resolved_prefab, project_directory, audio_buses)
 	}
 	children, children_ok := array_field(report, file, path, entity, "children", false)
 	if children_ok {
@@ -366,6 +404,7 @@ validate_entity :: proc(
 				project_directory,
 				layers,
 				ids,
+				audio_buses,
 			)
 		}
 	}
@@ -394,7 +433,7 @@ validate_entity_layers :: proc(
 }
 
 // Validate the same expanded data used at runtime, including nested dependencies.
-validate_prefab :: proc(report: ^Report, prefab_path, project_directory: string) {
+validate_prefab :: proc(report: ^Report, prefab_path, project_directory: string, audio_buses: []string = nil) {
 	allocator := report_allocator(report)
 	absolute, error := pathutil.absolute(prefab_path, allocator)
 	if error != nil {add(report, prefab_path, "$", "could not resolve prefab path"); return}
@@ -410,7 +449,7 @@ validate_prefab :: proc(report: ^Report, prefab_path, project_directory: string)
 	resolved := result.value.(json.Object)["entities"].(json.Array)
 	directory, _ := filepath.split(prefab_path)
 	ids := make(map[string]bool, allocator)
-	validate_entity(report, prefab_path, "$", resolved[0], directory, project_directory, nil, &ids)
+	validate_entity(report, prefab_path, "$", resolved[0], directory, project_directory, nil, &ids, audio_buses)
 }
 
 validate_components :: proc(
@@ -418,6 +457,7 @@ validate_components :: proc(
 	file, path: string,
 	components: json.Object,
 	project_directory: string,
+	audio_buses: []string = nil,
 ) {
 	for name, value in components {
 		component, ok := value.(json.Object)
@@ -579,8 +619,20 @@ validate_components :: proc(
 					add(report, file, instance_path, "named component instance must be an object")
 					continue
 				}
-				player, valid := ecs.audio_player_from_json(instance_value)
-				if !valid {add(report, file, instance_path, "requires sound or a non-empty clips list and valid audio settings"); continue}
+				player, valid := ecs.audio_player_from_json(instance_value, audio_buses)
+				if !valid {
+					if "bus" in instance {
+						bus, valid_name := string_field(report, file, instance_path, instance, "bus", true)
+						if !valid_name {continue}
+						if _, known := ecs.find_audio_bus(bus, audio_buses); !known {
+							add(report, file, field_path(instance_path, "bus"),
+							    fmt.tprintf("unknown audio bus %q. Declare custom buses in project.json audio_buses", bus))
+							continue
+						}
+					}
+					add(report, file, instance_path, "requires sound or a non-empty clips list and valid audio settings")
+					continue
+				}
 				for clip, i in player.clips {
 					if len(project_directory) > 0 && !file_exists(path_from(report, project_directory, clip)) {
 						add(report, file, fmt.tprint(instance_path, ".clips[", i, "]"), fmt.tprint("referenced asset does not exist: ", clip))

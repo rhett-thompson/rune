@@ -687,6 +687,31 @@ Audio Components (`examples/audio_components/main.odin`), and ownership sources
 `rune/audio/audio.odin`, `rune/audio/preload.odin`, `rune/audio/rebind.odin`, and
 `rune/core/core.odin`.
 
+### Custom audio buses
+
+Add `"audio_buses": ["weather", "footsteps"]` at the root of `project.json`
+for independently controlled groups. Keep names unique, case-sensitive,
+nonempty and free of surrounding whitespace. The built-ins `master`, `music`,
+`sfx`, `ui`, `dialogue`, and `ambience` are reserved. Use `.dialogue` for speech
+and `.ambience` for background sounds. Remove any older custom declarations
+of these names and keep the existing `bus` fields on players.
+Restart after editing the list. Scene and prefab
+players can switch between declared names on reload and default to `sfx`.
+
+Resolve `bus, ok := audio.find_bus(&game.audio.mixer, "weather")` and check
+`ok` before using `bus` for volume, mute, fade, reverb or typed player edits.
+Read `audio.bus_state(&game.audio.mixer, bus)` for a snapshot of any bus.
+`mixer.buses` holds only the built-ins. Custom handles follow project order.
+Persist names and resolve handles once per engine. The mixer owns the strings
+returned by `audio.bus_name` for custom buses.
+
+Rune initializes both the registry and audio system with `project.audio_buses`.
+Standalone callers pass that same ordered list to `ecs.init_registry` and
+`audio.init(project_directory, project.audio_buses)`. Both copy it. See
+`rune/audio/mixer.odin` and `docs/audio-mixer.md`. The Windows
+`tools/mixer_validation --runtime` checks buffered and streamed routing and
+samples reverb with output muted. It does not assess perceived loudness.
+
 | Specialized work | Read next |
 | --- | --- |
 | Skeletal/sprite animation, markers, and transitions | `docs/model-animation.md`, `docs/model-animation-events.md`, `docs/animation-events.md`, `docs/animation-transitions.md` |

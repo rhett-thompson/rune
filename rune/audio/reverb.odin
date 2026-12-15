@@ -31,7 +31,9 @@ Bus_Reverb :: struct {
 Reverb_State :: struct {
 	sample_rate: int,
 	cycle: u64,
-	buses: [Bus]^Bus_Reverb,
+	// Fixed before attaching the device callback. Each effect is published
+	// atomically and retained until after the callback detaches.
+	buses: []^Bus_Reverb,
 	sources: [Reverb_Max_Sources]Reverb_Source,
 	processors: [Reverb_Max_Sources]rl.AudioCallback,
 	routes: map[rawptr]int,
@@ -45,7 +47,7 @@ Reverb_State :: struct {
 // smoothly stops new input. The dry path and its existing gain are preserved.
 // Call on the audio owner thread, as with the other Audio_System procedures.
 set_bus_reverb :: proc(system: ^Audio_System, bus: Bus, wet: f32) -> bool {
-	if system == nil || !valid_bus(bus) || !valid_gain(wet) {return false}
+	if system == nil || bus_state_ptr(&system.mixer, bus) == nil || !valid_gain(wet) {return false}
 	if system.reverb == nil {
 		if wet == 0 {return true}
 		if !system.available || !rl.IsAudioDeviceReady() || sync.atomic_load(&device_reverb) != nil {return false}
@@ -54,9 +56,11 @@ set_bus_reverb :: proc(system: ^Audio_System, bus: Bus, wet: f32) -> bool {
 		state, err := mem.new(Reverb_State)
 		if err != .None {return false}
 		state.sample_rate = sample_rate
+		state.buses = make([]^Bus_Reverb, bus_count(&system.mixer))
 		state.routes = make(map[rawptr]int)
 		init_reverb_processors(state, 0, Reverb_Max_Sources)
 		if _, claimed := sync.atomic_compare_exchange_strong(&device_reverb, nil, state); !claimed {
+			delete(state.buses)
 			delete(state.routes)
 			mem.free(state)
 			return false
@@ -65,7 +69,7 @@ set_bus_reverb :: proc(system: ^Audio_System, bus: Bus, wet: f32) -> bool {
 		rl.AttachAudioMixedProcessor(mix_reverb)
 	}
 	state := system.reverb
-	effect := sync.atomic_load(&state.buses[bus])
+	effect := sync.atomic_load(&state.buses[int(bus)])
 	if effect == nil {
 		if wet == 0 {return true}
 		effect, err := mem.new(Bus_Reverb)
@@ -76,7 +80,7 @@ set_bus_reverb :: proc(system: ^Audio_System, bus: Bus, wet: f32) -> bool {
 		}
 		effect.target_bits = transmute(u32)wet
 		effect.return_gain_bits = transmute(u32)bus_gain(&system.mixer, bus)
-		sync.atomic_store(&state.buses[bus], effect)
+		sync.atomic_store(&state.buses[int(bus)], effect)
 		return true
 	}
 	sync.atomic_store(&effect.return_gain_bits, transmute(u32)bus_gain(&system.mixer, bus))
@@ -98,9 +102,9 @@ reverb_device_rate :: proc() -> int {
 @(private)
 update_reverb_gains :: proc(system: ^Audio_System) {
 	if system.reverb == nil {return}
-	for bus in Bus {
-		if effect := system.reverb.buses[bus]; effect != nil {
-			sync.atomic_store(&effect.return_gain_bits, transmute(u32)bus_gain(&system.mixer, bus))
+	for effect, index in system.reverb.buses {
+		if effect != nil {
+			sync.atomic_store(&effect.return_gain_bits, transmute(u32)bus_gain(&system.mixer, Bus(index)))
 		}
 	}
 }
@@ -110,7 +114,7 @@ route_reverb_source :: proc(system: ^Audio_System, stream: rl.AudioStream, bus: 
 	state := system.reverb
 	if state == nil || stream.buffer == nil {return}
 	effect: ^Bus_Reverb
-	if valid_bus(bus) {effect = state.buses[bus]}
+	if int(bus) >= 0 && int(bus) < len(state.buses) {effect = state.buses[int(bus)]}
 	if index, found := state.routes[stream.buffer]; found {
 		source := &state.sources[index]
 		if source.bus == effect {
@@ -167,6 +171,7 @@ shutdown_reverb :: proc(system: ^Audio_System) {
 		delete(effect.room.storage)
 		mem.free(effect)
 	}
+	delete(state.buses)
 	delete(state.routes)
 	mem.free(state)
 	system.reverb = nil
@@ -211,8 +216,8 @@ collect_reverb_input :: proc "contextless" (source: ^Reverb_Source, cycle: u64, 
 mix_reverb :: proc "c" (data: rawptr, frames: c.uint) {
 	state := sync.atomic_load(&device_reverb)
 	output := ([^][2]f32)(data)[:int(frames)]
-	for bus in Bus {
-		if effect := sync.atomic_load(&state.buses[bus]); effect != nil {
+	for index in 0..<len(state.buses) {
+		if effect := sync.atomic_load(&state.buses[index]); effect != nil {
 			mix_reverb_bus(effect, output)
 		}
 	}

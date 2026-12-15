@@ -78,7 +78,7 @@ gameplay progress over authored scenes without rewriting the scene documents.
 - [Runtime static geometry](docs/static-geometry.md): finite voxel surface extraction, merged in-memory meshes, shared triangle collision, material authoring, and automatic R3D resource ownership.
 - [Memory diagnostics and maintenance](docs/memory.md): backing-buffer statistics, reclaimable component JSON, scene compaction, acknowledged change cleanup, and generated-mesh ownership transfer.
 
-- [Audio mixer buses](docs/audio-mixer.md): master/music/SFX/UI volume, mute, and fades.
+- [Audio mixer buses](docs/audio-mixer.md) support volume, mute, fades, and reverb for built-in and project-defined buses.
 - [2D resolution policies](docs/display.md): fit, stretch, integer scaling, and canvas mouse mapping.
 - [3D character controller](docs/character-controller-3d.md): fixed-step capsule movement, slopes, stairs, crouching, moving platforms, arbitrary gravity, free motion, dashes, and per-step external velocity.
 - [3D interactions](docs/interactions-3d.md): character reach, facing and visibility checks, press/hold actions, and prompts. The third-person course includes a door, pickup, and guide.
@@ -1118,6 +1118,11 @@ instead of globals.
 
 `AudioListener` selects the scene audio reference point and normally belongs on
 the active camera entity. `AudioPlayer` belongs on entities that emit sounds.
+Rune includes `master`, `music`, `sfx`, `ui`, `dialogue`, and `ambience`. Use
+`"bus": "dialogue"` for speech or `"bus": "ambience"` for background sounds.
+Players default to `sfx`. To add more buses, include a list such as
+`"audio_buses": ["weather", "footsteps"]` in `project.json`.
+See [custom buses](docs/audio-mixer.md#custom-buses) for mixer controls.
 Sound paths are project-relative; Odin audio systems own playback commands.
 Each named player accepts a single `sound` or an arbitrary-length `clips` list.
 Lists choose one entry at random per play by default. Set `sequential: true` to

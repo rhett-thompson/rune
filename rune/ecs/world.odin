@@ -2,6 +2,7 @@ package ecs
 
 import "core:encoding/json"
 import "core:mem"
+import "core:slice"
 import "rune:particles"
 import b2 "vendor:box2d"
 import b3 "vendor:box3d"
@@ -154,6 +155,7 @@ World :: struct {
 	cameras_3d:                  map[Entity]Camera3D,
 	orbit_cameras_3d:            map[Entity]OrbitCamera3D,
 	audio_listeners:             map[Entity]AudioListener,
+	audio_buses:                 []string,
 	audio_players:               map[Component_Instance]AudioPlayer,
 	nav_grids_2d:                map[Entity]NavGrid2D,
 	nav_agents_2d:               map[Entity]NavAgent2D,
@@ -362,6 +364,7 @@ destroy :: proc(world: ^World) {
 	delete(world.orbit_cameras_3d)
 	delete(world.audio_listeners)
 	delete(world.audio_players)
+	world.audio_buses = nil
 	delete(world.nav_grids_2d)
 	delete(world.nav_agents_2d)
 	world.typed_component_data = nil
@@ -472,10 +475,16 @@ add_component_owned :: proc(
 				name   = instance_name,
 			}
 			if name == "AudioPlayer" {
-				value, parsed := audio_player_from_json(instance_data)
+				value, parsed := audio_player_from_json(instance_data, registry.audio_buses)
 				if !parsed {return false}
 				parsed_audio[key] = value
 			}
+		}
+		if name == "AudioPlayer" {
+			// Preserve the meaning of bus IDs after registry destruction and scene compaction.
+			if len(world.audio_buses) == 0 {
+				world.audio_buses = clone_audio_buses(registry.audio_buses, mem.dynamic_arena_allocator(world.typed_component_arena))
+			} else if !slice.equal(world.audio_buses, registry.audio_buses) {return false}
 		}
 		if already_present {
 			if old_values, found := world.component_instance_data[name]; found {

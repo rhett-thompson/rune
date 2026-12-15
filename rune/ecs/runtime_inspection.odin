@@ -134,7 +134,7 @@ audio_players_json :: proc(world: ^World, entity: Entity, name: string, allocato
 		data, valid := runtime_json(player)
 		if !valid {return {}, false}
 		fields := data.(json.Object)
-		fields["bus"] = json.String(audio_bus_name(player.bus))
+		fields["bus"] = json.String(audio_bus_name(player.bus, world.audio_buses))
 		object[key.name] = data
 	}
 	return json.clone_value(object, allocator), true

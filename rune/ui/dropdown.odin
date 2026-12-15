@@ -96,12 +96,16 @@ dropdown :: proc(ctx:^Context,id:string,state:^Dropdown,selected:^int,options:[]
 			backgroundColor=ctx.style.surface,cornerRadius=corners(ctx.style.radius),
 		})
 		list_id:=fmt.tprintf("%s_options",id)
+		// begin() already applied the wheel, including over gaps between rows.
+		if was_open && !controls.blocked && controls.scroll[1]!=0 && clay.PointerOver(clay.ID(list_id)) {state.reveal=false}
 		if state.reveal {
 			data:=clay.GetScrollContainerData(clay.ID(list_id))
 			if data.found && data.scrollPosition!=nil && data.scrollContainerDimensions.height>0 {
 				top:=DROPDOWN_OPTION_PADDING+f32(state.highlighted)*(ctx.style.height+4)
-				minimum:=min(data.scrollContainerDimensions.height-top-ctx.style.height-DROPDOWN_OPTION_PADDING,0)
-				maximum:=min(DROPDOWN_OPTION_PADDING-top,0)
+				// Scroll offsets are negative. Keep the row between the two
+				// padded edges, aligning its top if the viewport is too short.
+				minimum:=DROPDOWN_OPTION_PADDING-top
+				maximum:=clamp(data.scrollContainerDimensions.height-top-ctx.style.height-DROPDOWN_OPTION_PADDING,minimum,0)
 				data.scrollPosition^[1]=clamp(data.scrollPosition^[1],minimum,maximum)
 				state.reveal=false
 			}

@@ -1091,7 +1091,14 @@
         "clips": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Source paths that override sound when nonempty. Random selection is the default." },
         "sequential": { "type": "boolean", "default": false, "description": "Play lists with two or more clips in array order, starting at the first clip. Looping repeats the sequence." },
         "avoid_repeat": { "type": "boolean", "default": false, "description": "For random selection, exclude this player's last played clip when the list contains another path." },
-        "bus": { "type": "string", "enum": ["master", "music", "sfx", "ui"], "default": "sfx" },
+        "bus": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^\\s|\\s$" },
+          "default": "sfx",
+          "examples": ["master", "music", "sfx", "ui", "dialogue", "ambience"],
+          "description": "Use master, music, sfx, ui, dialogue, ambience, or a case-sensitive name declared in project.json audio_buses."
+        },
         "volume": { "type": "number", "minimum": 0, "default": 1 },
         "pitch": { "type": "number", "exclusiveMinimum": 0, "default": 1 },
         "random_volume": { "type": "number", "minimum": 0, "default": 0 },

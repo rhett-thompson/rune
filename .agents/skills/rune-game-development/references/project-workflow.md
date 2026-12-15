@@ -53,6 +53,12 @@ format-specific relative-path rules from its guide and loader. The generator
 rewrites `$schema` references to local game schemas; verify those paths when
 moving files. `docs/components.md` and `schemas/` describe authorable fields.
 
+For independent audio groups, list custom names in the optional top-level
+`audio_buses` array. The project validator checks scene and prefab references
+against that list. Existing games with copied schemas need the current
+`project.schema.json` and `components.schema.json` for editor support.
+See [custom audio buses](rendering-ui-audio.md#custom-audio-buses).
+
 ## Build and run the intended source
 
 Install the compiler and native dependencies described in `README.md` and

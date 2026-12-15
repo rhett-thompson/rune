@@ -90,6 +90,8 @@ Project :: struct {
 	gizmos:           gizmos.Settings,
 	timing_overlays:  Timing_Overlay_Settings,
 	input:            string,
+	// Additional mixer buses in project order. Built-ins are always available.
+	audio_buses:      []string,
 	// Layer names map to project-defined bit positions from 1 through 63.
 	// Default is always engine-defined at bit 0 and does not need an entry.
 	layers:           map[string]u8,
@@ -264,7 +266,7 @@ init :: proc(project_path: string, defer_window_show: bool = false) -> (Engine, 
 		project.background_color = {255, 255, 255, 255}
 	}
 
-	registry := ecs.init_registry()
+	registry := ecs.init_registry(project.audio_buses)
 	if !ecs.register_builtin_components(&registry) {
 		ecs.destroy_registry(&registry)
 		destroy_project(&project)
@@ -317,7 +319,7 @@ init :: proc(project_path: string, defer_window_show: bool = false) -> (Engine, 
 	rl.SetTargetFPS(project.window.target_fps)
 
 	asset_manager := assets.init(project_directory)
-	audio_system := audio.init(project_directory)
+	audio_system := audio.init(project_directory, project.audio_buses)
 	dev_console := console.init()
 	when !Player_Build {
 		register_debug_commands(&dev_console)

@@ -29,16 +29,19 @@ Component_Descriptor :: struct {
 Component_Serialize_Proc :: #type proc(world: ^World, entity: Entity, name: string, allocator: mem.Allocator) -> (json.Value, bool)
 
 Component_Registry :: struct {
+	audio_buses:          []string,
 	components:           map[string]Component_Descriptor,
 	names_by_type:        map[typeid]string,
 	typed_defaults_arena: ^mem.Dynamic_Arena,
 }
 
-init_registry :: proc() -> Component_Registry {
+// Pass the project's validated, ordered custom bus names for AudioPlayer decoding.
+init_registry :: proc(audio_buses: []string = nil) -> Component_Registry {
 	typed_defaults_arena, _ := mem.new(mem.Dynamic_Arena)
 	assert(typed_defaults_arena != nil)
 	mem.dynamic_arena_init(typed_defaults_arena)
 	return Component_Registry {
+		audio_buses = clone_audio_buses(audio_buses, mem.dynamic_arena_allocator(typed_defaults_arena)),
 		components = make(map[string]Component_Descriptor),
 		names_by_type = make(map[typeid]string),
 		typed_defaults_arena = typed_defaults_arena,
@@ -51,6 +54,7 @@ destroy_registry :: proc(registry: ^Component_Registry) {
 	delete(registry.names_by_type)
 	registry.components = nil
 	registry.names_by_type = nil
+	registry.audio_buses = nil
 	mem.dynamic_arena_destroy(registry.typed_defaults_arena)
 	mem.free(registry.typed_defaults_arena)
 	registry.typed_defaults_arena = nil

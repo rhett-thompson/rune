@@ -489,7 +489,7 @@ get_audio_player :: proc(world: ^World, entity: Entity, instance_name: string) -
 
 set_audio_player :: proc(world: ^World, entity: Entity, instance_name: string, value: AudioPlayer) -> bool {
 	key := Component_Instance{entity = entity, name = instance_name}
-	if _, found := world.audio_players[key]; !found || !component_value_valid(value) {return false}
+	if _, found := world.audio_players[key]; !found || !audio_player_valid(value, world.audio_buses) {return false}
 	key.name = retain_scene_string(world, instance_name)
 	owned := retain_audio_player(world, value)
 	world.audio_players[key] = owned
