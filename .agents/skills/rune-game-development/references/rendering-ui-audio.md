@@ -146,9 +146,11 @@ depth; materials, entity activation, main scene depth, and normal color remain
 unchanged. Built-in light shafts consume this buffer when active. Empty, stale,
 disabled, or non-rendering exclusions retain the original path without an
 additional allocation or pass. When the two projections match, the integrated
-draw also uses main depth if current bounds place every exclusion outside the
-sampling frustum. Unknown bounds and deformed geometry keep the auxiliary pass
-eligible. Other native effects sample the main depth.
+draw uses main depth when every exclusion is outside the sampling frustum or
+a static mesh known to draw only in the ordinary alpha pass. A current cached
+material and the draw opacity determine alpha participation. Depth prepass
+materials, unknown bounds and deformed geometry remain eligible for auxiliary
+depth. Other native effects sample the main depth.
 
 The auxiliary path uses native depth-only shaders and shared cached transforms,
 then linearizes hardware depth for the effect. It does not rerun lighting or

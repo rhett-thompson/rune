@@ -183,6 +183,16 @@ main :: proc() {
 	_,_=scene_frame(&ctx,&w,&manager,&profile,filter,true,"shafts-offscreen-return")
 	assert(!ctx.frame_stats.filtered_depth_frustum_skipped && ctx.filtered_depth.valid && ctx.filtered_depth.pass_count>passes,"an exclusion returning onscreen must restore the auxiliary depth pass")
 	profile.light_shafts.intensity=0.001
+	// An onscreen alpha-only mesh already leaves the wall in opaque depth.
+	// Test the actual shader input and the main color, then restore opacity.
+	passes=ctx.filtered_depth.pass_count
+	assert(ecs.set_static_mesh_opacity(&w,beam,0.99))
+	alpha_color,alpha_depth:=scene_frame(&ctx,&w,&manager,&profile,filter,true,"shafts-alpha-skipped")
+	assert(alpha_color.r>alpha_color.b*2 && abs(alpha_depth-wall_depth)<0.08,"The faded foreground remains visible over the rear wall's opaque depth")
+	assert(ctx.frame_stats.filtered_depth_frustum_skipped && !ctx.filtered_depth.valid && ctx.filtered_depth.pass_count==passes,"An alpha-only exclusion can reuse main depth")
+	assert(ecs.set_static_mesh_opacity(&w,beam,1))
+	_,_=scene_frame(&ctx,&w,&manager,&profile,filter,true,"shafts-opacity-restored")
+	assert(ctx.filtered_depth.valid && ctx.filtered_depth.pass_count>passes,"Restoring opaque geometry must restore the filtered pass")
 	// Existing unlit materials draw after the native opaque linear-depth pass.
 	// Filtered depth must retain that membership rather than promote them to
 	// shaft occluders simply because final raw hardware depth contains them.

@@ -42,9 +42,11 @@ when #config(RUNE_PRELOAD_AUDIO_RUNTIME_TEST, false) {
 		assert(ecs.set_transform(&world, listener, listener_pose))
 		player, _ := ecs.get_audio_player(&world, owner, key.name)
 		player.volume, player.pitch = 0.75, 0.8
+		player.fade_out_on_stop = 0.25
 		assert(ecs.set_audio_player(&world, owner, key.name, player))
 		update(&system, &world)
 		testing.expect(t, system.update_stats.idle_preloaded_spatial_skipped == 1 && system.instances[key].pan == 1)
+		testing.expect(t, system.instances[key].fade_out_on_stop == 0.25)
 		if !testing.expect(t, play(&system, &world, owner, key.name, 0.5)) {return}
 		played := system.instances[key]
 		testing.expect(t, played.started && played.next_sequence == 1 && played.voices[0].sound.stream.buffer == preloaded_buffer)
@@ -65,5 +67,38 @@ when #config(RUNE_PRELOAD_AUDIO_RUNTIME_TEST, false) {
 		assert(stop(&system, owner, key.name))
 		update(&system, &world)
 		testing.expect(t, system.update_stats.idle_preloaded_spatial_skipped == 0)
+	}
+
+	@(test)
+	audio_idle_preload_respects_activation_and_clip_replacement :: proc(t: ^testing.T) {
+		registry := ecs.init_registry(); defer ecs.destroy_registry(&registry)
+		assert(ecs.register_builtin_components(&registry))
+		world := ecs.init(); defer ecs.destroy(&world)
+		system := init("."); defer shutdown(&system)
+		if !system.available {testing.fail_now(t, "Preloaded audio validation requires an audio device")}
+		previous_volume := rl.GetMasterVolume()
+		rl.SetMasterVolume(0)
+		defer rl.SetMasterVolume(previous_volume)
+
+		parent := ecs.create_entity(&world)
+		owner := rebind_test_player(&world, &registry, `{"cue":{"sound":"examples/audio_components/assets/bell.wav","spatial":true}}`)
+		assert(ecs.set_parent(&world, owner, parent))
+		key := ecs.Component_Instance{entity=owner, name="cue"}
+		if !testing.expect(t, preload(&system, &world, owner, key.name)) {return}
+		assert(ecs.set_enabled(&world, parent, false))
+		update(&system, &world)
+		testing.expect(t, system.instances[key].suspended && system.update_stats.idle_preloaded_spatial_skipped == 0)
+		assert(ecs.set_enabled(&world, parent, true))
+		update(&system, &world)
+		testing.expect(t, !system.instances[key].suspended && system.update_stats.idle_preloaded_spatial_skipped == 1)
+
+		player, _ := ecs.get_audio_player(&world, owner, key.name)
+		player.sound = "examples/pong/assets/start.wav"
+		assert(ecs.set_audio_player(&world, owner, key.name, player))
+		update(&system, &world)
+		testing.expect(t, system.update_stats.idle_preloaded_spatial_skipped == 0)
+		testing.expect(t, system.instances[key].path == player.sound && !system.instances[key].started)
+		if !testing.expect(t, play(&system, &world, owner, key.name)) {return}
+		testing.expect(t, system.instances[key].voices[0].path == player.sound)
 	}
 }

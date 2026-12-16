@@ -128,6 +128,12 @@ depth_excluded_geometry_may_intersect :: proc(ctx: ^Context, world: ^ecs.World, 
 		if !static_mesh_can_use_authored_bounds(ctx, world, manager, entity) {return true}
 		cache, uploaded := ctx.static_meshes[entity]
 		if !uploaded || ctx.static_mesh_generation != world.generation || cache.revision != state.revision {return true}
+		// Ordinary alpha draws run after FetchDepth. They cannot change the
+		// shaft mask, even onscreen. Keep prepass and uncertain draws eligible.
+		mesh, _ := ecs.get_mesh_renderer(world, entity)
+		if material := cached_authored_material(ctx, manager, mesh.material); material != nil {
+			if static_mesh_opacity_material(material^, state.opacity).transparencyMode == .ALPHA {return false}
+		}
 		pose, valid := ecs.terrain_transform(world, entity)
 		return !valid || frustum_may_intersect_transformed_box(frustum, cache.mesh.aabb, pose)
 	}

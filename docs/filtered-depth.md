@@ -26,9 +26,11 @@ This additive entry point preserves the existing `draw_scene_ex` signature and
 `Scene3D_Settings` layout. Active screen-space light shafts use auxiliary depth
 when the filter excludes enabled geometry that may touch the sampling frustum.
 With matching main and auxiliary projections, Rune can skip the pass when
-current bounds prove that every excluded draw is outside the frustum. Unknown
-geometry, custom surface shaders, billboards, and projection differences keep
-the auxiliary pass eligible. Other native effects sample the main scene depth.
+each excluded draw is outside the frustum or is a static mesh that draws only
+in the ordinary alpha pass. This check uses the current cached material and
+runtime mesh opacity. An alpha prepass can still write depth. Unknown geometry,
+custom surface shaders, billboards, and projection differences keep the
+auxiliary pass eligible. Other native effects sample the main scene depth.
 
 The normal color and depth draws still contain the excluded objects. A filtered
 pass omits their geometry from the auxiliary draw; it does not erase their
@@ -97,7 +99,8 @@ unsupported targets return false.
 auxiliary work; ordinary scene draw counts remain separate. Both are zero
 when the integrated effect does not need a filtered pass.
 `filtered_depth_frustum_skipped` identifies integrated views that used main
-depth after proving the exclusions offscreen. Standalone `render_scene_depth`
+depth because no excluded draw could contribute opaque depth in the frustum.
+Standalone `render_scene_depth`
 still produces the requested auxiliary texture for effective filters.
 `filtered_depth_props_submitted` and `filtered_depth_props_rejected` count
 ordinary render-list entries sent to the auxiliary draw path and skipped by its

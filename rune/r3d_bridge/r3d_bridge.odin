@@ -932,6 +932,15 @@ mesh_renderer_material :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, me
 	return apply_material_color_overlay(material, mesh.color_overlay)
 }
 
+@(private)
+cached_authored_material :: #force_inline proc(ctx: ^Context, manager: ^assets.Asset_Manager, path: string) -> ^r3d.Material {
+	if ctx.render_optimizations_disabled || path == "" {return nil}
+	cached := &ctx.r3d_materials[path]
+	if cached == nil || !cached.authored || cached.source_manager != manager ||
+	   cached.path_revision != assets.material_path_revision(manager, path) {return nil}
+	return &cached.material
+}
+
 material_from_path :: proc(
 	ctx: ^Context,
 	asset_manager: ^assets.Asset_Manager,
@@ -939,11 +948,9 @@ material_from_path :: proc(
 	fallback_color: ecs.Color,
 ) -> r3d.Material {
 	ctx.frame_stats.material_requests+=1
-	if !ctx.render_optimizations_disabled && path!="" {
-		if cached,found:=ctx.r3d_materials[path]; found && cached.authored && cached.source_manager==asset_manager && cached.path_revision==assets.material_path_revision(asset_manager,path) {
-			ctx.frame_stats.material_cache_hits+=1
-			return cached.material
-		}
+	if cached := cached_authored_material(ctx, asset_manager, path); cached != nil {
+		ctx.frame_stats.material_cache_hits += 1
+		return cached^
 	}
 	if material, loaded := assets.material_data(asset_manager, path); loaded {
 		result:=material_from_data(ctx, asset_manager, path, material)

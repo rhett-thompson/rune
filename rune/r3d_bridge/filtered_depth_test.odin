@@ -90,7 +90,7 @@ depth_pass_render_rejects_uninitialized_context_and_zero_view_teardown_is_safe :
 }
 
 @(test)
-depth_pass_only_skips_proven_offscreen_exclusions :: proc(t: ^testing.T) {
+depth_pass_skips_exclusions_that_cannot_affect_visible_depth :: proc(t: ^testing.T) {
 	w := ecs.init(); defer ecs.destroy(&w)
 	r := ecs.init_registry(); defer ecs.destroy_registry(&r)
 	assert(ecs.register_builtin_components(&r))
@@ -141,6 +141,21 @@ depth_pass_only_skips_proven_offscreen_exclusions :: proc(t: ^testing.T) {
 
 	assert(ecs.set_transform(&w, root, ecs.Transform{position={0, 0, -0.2}, scale={1, 1, 1}}))
 	testing.expect(t, !depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum), "A box crossing the near plane still needs filtered depth")
+	// A faded draw uses the alpha pass unless its material requests a depth prepass.
+	assert(ecs.set_static_mesh_opacity(&w, beam, 0.99))
+	testing.expect(t, !depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum), "An unresolved material may require a prepass")
+	ctx.r3d_materials[material] = {authored=true, source_manager=&manager}
+	testing.expect(t, depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum), "An alpha-only draw cannot occlude the shaft mask")
+	testing.expect(t, depth_pass_filter_effective(&w, filter), "Standalone filtered depth still honors the requested subtree")
+	cached := &ctx.r3d_materials[material]
+	cached.material.transparencyMode = .PREPASS
+	testing.expect(t, !depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum), "Faded prepass surfaces still write depth")
+	cached.material.transparencyMode = .DISABLED
+	cached.path_revision = 1
+	testing.expect(t, !depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum), "Stale materials cannot prove depth membership")
+	cached.path_revision = 0
+	assert(ecs.set_static_mesh_opacity(&w, beam, 1))
+	testing.expect(t, !depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum), "Restoring opacity restores depth on the next draw")
 	assert(ecs.set_transform(&w, root, ecs.Transform{position={2.5, 0, -4}, scale={1, 1, 1}}))
 	testing.expect(t, !depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum), "A side-plane crossing must stay eligible after a live ancestor edit")
 	assert(ecs.set_transform(&w, root, ecs.Transform{position={20, 0, -4}, scale={1, 1, 1}}))

@@ -145,27 +145,22 @@ update :: proc(system: ^Audio_System, world: ^ecs.World, dt: f32 = 0) {
 	// The typed instance table already contains every entity/name pair. Walking
 	// it once avoids scanning all instances again for each audio entity.
 	for key, player in world.audio_players {
-		enabled := ecs.is_enabled(world, key.entity)
-		current, instance_exists := system.instances[key]
-		suspend_instance(system, key, !enabled || current.stream_paused)
-		if !enabled || current.stream_paused {continue}
-		// Deferred players load only when explicitly played.
-		if !instance_exists && !player.play_on_start {continue}
-		if !ensure_instance(system, key, player, !instance_exists || (player.play_on_start && !current.started && !current.stop_requested)) {continue}
-		instance := system.instances[key]
-		instance.fade_out_on_stop = player.fade_out_on_stop
-		if instance.stop_fading && dt > 0 && !math.is_nan(dt) && !math.is_inf(dt) {
-			instance.stop_fade_elapsed = min(instance.stop_fade_duration, instance.stop_fade_elapsed+dt)
-			if instance.stop_fade_elapsed >= instance.stop_fade_duration {stop_instance(&instance)}
+		current := &system.instances[key]
+		if current == nil && !player.play_on_start {continue}
+		suspended := !ecs.is_enabled(world, key.entity) || (current != nil && current.stream_paused)
+		if current != nil && current.suspended != suspended {
+			suspend_instance(system, key, suspended)
+			current = &system.instances[key]
 		}
-		system.instances[key] = instance
-		starting := player.play_on_start && !instance.started && !instance.stop_requested
+		if suspended {continue}
+
+		// A reserved voice pool with no playback history needs no per-frame
+		// instance setup. Clip edits still rebind and first play applies live settings.
 		sequential := plays_clip_sequence(player)
-		// A nonempty alias pool with no playback history was reserved by preload.
-		// First playback applies current spatial settings before starting the voice.
-		if player.spatial && !instance.streaming && !player.looping && !sequential &&
-		   len(instance.voices) > 0 && !starting && !instance.started &&
-		   !instance.stop_requested && instance.next_sequence == 0 {
+		if current != nil && player.spatial && !player.play_on_start && !player.looping && !sequential &&
+		   !current.streaming && !current.started && !current.stop_requested && !current.stop_fading &&
+		   current.next_sequence == 0 && len(current.voices) > 0 && same_clip_configuration(current^, player) {
+			current.fade_out_on_stop = player.fade_out_on_stop
 			when !profile.Player_Build {
 				if !system.force_preloaded_spatial_updates {
 					system.update_stats.idle_preloaded_spatial_skipped += 1
@@ -174,6 +169,16 @@ update :: proc(system: ^Audio_System, world: ^ecs.World, dt: f32 = 0) {
 				system.update_stats.idle_preloaded_spatial_updated += 1
 			} else {continue}
 		}
+		choose := current == nil || (player.play_on_start && !current.started && !current.stop_requested)
+		if !ensure_instance(system, key, player, choose) {continue}
+		instance := system.instances[key]
+		instance.fade_out_on_stop = player.fade_out_on_stop
+		if instance.stop_fading && dt > 0 && !math.is_nan(dt) && !math.is_inf(dt) {
+			instance.stop_fade_elapsed = min(instance.stop_fade_duration, instance.stop_fade_elapsed+dt)
+			if instance.stop_fade_elapsed >= instance.stop_fade_duration {stop_instance(&instance)}
+		}
+		system.instances[key] = instance
+		starting := player.play_on_start && !instance.started && !instance.stop_requested
 		if sequential && instance.started && !instance.stop_requested &&
 		   has_next_clip(instance, player) && !source_is_playing(instance) {
 			if !advance_clip_sequence(system, key, player, instance.clip_index) {
