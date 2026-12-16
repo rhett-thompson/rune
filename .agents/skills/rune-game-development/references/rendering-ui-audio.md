@@ -307,6 +307,11 @@ Terrain details support optional `density_distance` and `density_min` settings
 for deterministic distance thinning of built-in and custom models. See
 `docs/terrain.md` for defaults, valid ranges, and transition behavior.
 
+Author up to 16 material layers per terrain. For painted weights, supply
+one RGBA control map per group of four layers, including any partial group.
+The four maps cover indices 0–3, 4–7, 8–11 and 12–15. Omit the maps for
+automatic height and slope bands. See `schemas/terrain.schema.json`.
+
 Tag terrain layers with `surface` for gameplay classification. A tag can cover
 several layers. Set the layer's `weight_source` to `bands` for automatic
 coverage even with control maps, or `paint_and_bands` to constrain painted
@@ -317,7 +322,10 @@ scatter from committed terrain heights. For gameplay, call
 `r3d_bridge.terrain_surface_weight` with a terrain raycast's entity and world
 point and check its availability boolean. Use `terrain.layer_weights` or
 `terrain.surface_weight` for local X/Z with caller-owned data and packed mask
-pixels. See `docs/terrain.md` for coverage, reload, and ownership rules.
+pixels. Size weight arrays with `terrain.MAX_LAYERS`. In `terrain.Control_Map`,
+store complete RGBA8 images consecutively, in descriptor order, using the
+width and height of one image. See `docs/terrain.md` for coverage, texture
+limits, reload and ownership rules.
 
 ## Orbit navigation in tool viewports
 

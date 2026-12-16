@@ -25,6 +25,11 @@ to `ecs.init_registry` and `project.layers` to `scene.load_with_layers`.
 Keep the bus order consistent with the mixer. See
 [custom audio buses](docs/audio-mixer.md#custom-buses).
 
+For terrain layer changes, keep CPU weights, shader sampling and the terrain
+schema aligned. The renderer packs up to 16 layers into four custom samplers.
+Use the [terrain checks](docs/terrain.md#example-and-checks) to compare painted
+and automatic weights with rendered pixels.
+
 Keep this guidance, the relevant skills, and affected reference notes current in
 the same change when relevant code or API contracts, ownership or coordinate
 conventions, dependency pins or native artifacts, or build/test workflows change.

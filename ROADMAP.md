@@ -38,7 +38,7 @@ the engine's scope; see the [scene authoring boundary](README.md#scene-authoring
   - Define a terrain grid with matching tile sizes and sample spacing, and automatic neighbor connections.
   - Match border heights and calculate edge normals using neighboring samples.
   - Align texture coordinates and material weights across borders, with biome transition bands on the existing tiles.
-  - Allow different eight-layer palettes per tile while sharing the materials used at each boundary.
+  - Allow different material palettes per tile while sharing the materials used at each boundary.
   - Verify collision traversal, hot reload and four-way corners in a 2×2 terrain example.
 
 ## Later

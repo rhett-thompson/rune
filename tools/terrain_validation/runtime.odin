@@ -88,7 +88,7 @@ validate_runtime :: proc(details_only:=false,use_jobs:=false) {
 	assert(len(ctx.terrains)==0,"world generation clears terrain GPU cache")
 	fmt.println("PASS runtime terrain drawing, GPU topology, valid/invalid reloads, removal and scene replacement")
 	validate_region_rendering(&ctx,&manager,&r)
-	validate_eight_layers(&ctx,&manager,&r)
+	validate_layer_rendering(&ctx,&manager,&r)
 	validate_surface_filter_rendering(&ctx,&r)
 	validate_blend_runtime(&ctx,&manager,&r)
 	validate_detail_rendering(&ctx,&manager,&r)

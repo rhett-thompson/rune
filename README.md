@@ -74,7 +74,7 @@ gameplay progress over authored scenes without rewriting the scene documents.
 
 - [Checkpoint saves](docs/save-load.md): opt-in components, game globals, spawned/deleted entities, per-scene progress, backups, and migrations. Try [Checkpoint Saves](examples/save_load_2d/README.md).
 
-- [Heightmap terrain](docs/terrain.md): chunked 3D landscapes, matching native collision, PNG/r16 heightmaps, up to eight blended material layers, height/slope rules or authored RGBA control maps, and hot reload. Decorative grass, trees, rocks, and custom model details use GPU instancing. Try [Highland Walk](examples/terrain_3d/README.md).
+- [Heightmap terrain](docs/terrain.md) supports chunked 3D landscapes, matching native collision, PNG/r16 heightmaps, up to 16 blended material layers, height/slope rules or authored RGBA control maps, and hot reload. Decorative grass, trees, rocks, and custom model details use GPU instancing. Try [Highland Walk](examples/terrain_3d/README.md).
 - [Runtime static geometry](docs/static-geometry.md): finite voxel surface extraction, merged in-memory meshes, shared triangle collision, material authoring, and automatic R3D resource ownership.
 - [Memory diagnostics and maintenance](docs/memory.md): backing-buffer statistics, reclaimable component JSON, scene compaction, acknowledged change cleanup, and generated-mesh ownership transfer.
 

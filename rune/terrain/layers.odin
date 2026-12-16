@@ -4,7 +4,8 @@ import "core:encoding/json"
 import "core:strings"
 import "rune:jsonutil"
 
-MAX_LAYERS :: 8
+MAX_LAYERS :: 16
+MAX_CONTROL_MAPS :: (MAX_LAYERS+3)/4
 
 // Each four-value range is fade-in start/end, then fade-out start/end.
 Layer :: struct {
@@ -26,7 +27,7 @@ layer_weight_source_valid :: proc(source: string) -> bool {
 }
 
 layers_valid :: proc(d: Description) -> bool {
-	if len(d.layers)>MAX_LAYERS || len(d.control_maps)>2 {return false}
+	if len(d.layers)>MAX_LAYERS || len(d.control_maps)>MAX_CONTROL_MAPS {return false}
 	if len(d.layers)==0 {return len(d.control_maps)==0}
 	if blend_enabled(d.blend) {return false}
 	if len(d.control_maps)>0 && len(d.control_maps)!=(len(d.layers)+3)/4 {return false}

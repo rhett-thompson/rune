@@ -3,8 +3,9 @@ package terrain
 import "core:math"
 import "core:math/linalg"
 
-// Packed linear RGBA8 control data. Width and height describe one group;
-// the two groups are stacked vertically, with X varying fastest.
+// Packed linear RGBA8 control data. Width and height describe one group of
+// four layers. Stack groups vertically in layer order, with X varying fastest.
+// Unused whole groups may follow the last map, up to MAX_CONTROL_MAPS in total.
 Control_Map :: struct {
 	width, height: int,
 	pixels: []u8,
@@ -42,8 +43,14 @@ evaluate_layer_weights :: proc(data: Data, x,z: f32, controls: ^Control_Map) -> 
 		needs_bands = needs_bands || !use_controls || source != 0
 		needs_controls = needs_controls || (use_controls && source != 1)
 	}
-	if needs_controls && (controls == nil || controls.width < 1 || controls.width > 2048 ||
-	   controls.height < 1 || controls.height > 2048 || len(controls.pixels) != 8*controls.width*controls.height) {return {},0,false}
+	if needs_controls {
+		if controls == nil || controls.width < 1 || controls.width > 2048 ||
+		   controls.height < 1 || controls.height > 2048 {return {},0,false}
+		group_bytes := 4*controls.width*controls.height
+		groups := (len(d.layers)+3)/4
+		if len(controls.pixels) < groups*group_bytes || len(controls.pixels) > MAX_CONTROL_MAPS*group_bytes ||
+		   len(controls.pixels)%group_bytes != 0 {return {},0,false}
+	}
 
 	height,slope: f32
 	if needs_bands {

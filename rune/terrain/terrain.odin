@@ -146,7 +146,7 @@ load :: proc(root, path: string) -> (result: Data, watched_heightmap: string, er
 			valid = details_json_valid(field)
 		case "control_maps":
 			array,ok := field.(json.Array)
-			valid = ok && len(array)<=2
+			valid = ok && len(array)<=MAX_CONTROL_MAPS
 			if valid {for item in array {_,ok := item.(json.String); valid = valid && ok}}
 		case:
 			return {},"",fmt.tprintf("unknown terrain field: %s",key)

@@ -49,7 +49,47 @@ validate_surface_filters :: proc() {
 	terrain.destroy(&cloned)
 
 	validate_surface_weights()
+	validate_surface_groups()
 	fmt.println("PASS terrain surface filter parsing, ownership, sampling and deterministic scatter")
+}
+
+validate_surface_groups :: proc() {
+	layers: [16]terrain.Layer
+	for &layer in layers {layer=terrain.default_layer()}
+	maps := [4]string{"a.png","b.png","c.png","d.png"}
+	description := terrain.default_description()
+	description.resolution = {2,2}
+	heights: [4]f32
+	data := terrain.Data{description=description,heights=heights[:]}
+	pixels: [20]u8
+	controls := terrain.Control_Map{width=1,height=1}
+	for i in 0..<len(layers) {
+		data.description.layers = layers[:i+1]
+		data.description.control_maps = maps[:i/4+1]
+		pixels[i] = 255
+		// Include legacy buffers padded to two groups for a single control map.
+		for groups in len(data.description.control_maps)..=4 {
+			controls.pixels = pixels[:groups*4]
+			weights,ready := terrain.layer_weights(data,0,0,&controls)
+			assert(ready && weights[i]==1,"the last painted channel selects its own layer")
+		}
+		pixels[i] = 0
+	}
+	for size in ([4]int{8,12,15,20}) {
+		controls.pixels = pixels[:size]
+		_,ready := terrain.layer_weights(data,0,0,&controls)
+		assert(!ready,"reject missing, partial or excess control groups")
+	}
+	controls.pixels = pixels[:16]
+	pixels[0],pixels[8],pixels[15] = 255,255,255
+	layers[8].surface,layers[15].surface = "grass","grass"
+	weight,found := terrain.surface_weight(data,0,0,"grass",&controls)
+	assert(found && math.abs(weight-2.0/3)<0.00001,"surface tags aggregate across the third and fourth maps")
+	rule := terrain.default_detail("grass")
+	rule.count,rule.surface,rule.surface_min = 8,"grass",0.6
+	details := terrain.scatter_details(data,rule,&controls)
+	defer delete(details)
+	assert(len(details)==rule.count,"paint in layers 8 and 15 admits filtered details")
 }
 
 validate_surface_weights :: proc() {
@@ -133,6 +173,10 @@ validate_surface_weights :: proc() {
 write_surface_map :: proc(path: string, color: rl.Color) {
 	image := rl.GenImageColor(1,1,color)
 	defer rl.UnloadImage(image)
+	write_surface_image(path,image)
+}
+
+write_surface_image :: proc(path: string, image: rl.Image) {
 	byte_count: i32
 	bytes := rl.ExportImageToMemory(image,".png",&byte_count)
 	assert(bytes!=nil && byte_count>0)

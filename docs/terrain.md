@@ -74,13 +74,11 @@ the descriptor. Absolute paths are also accepted. The schema is
 
 ## Material and texture blending
 
-### Up to eight layers
+### Up to 16 layers
 
-Use a `layers` list for 1–8 materials per terrain, with color, normals,
-roughness, metalness, occlusion and specular blended together. This matches
-[Unity HDRP's eight-layer limit](https://docs.unity3d.com/6000.0/Documentation/Manual/class-TerrainLayer.html);
-Unity's URP/Built-in multi-pass system can exceed eight. Rune renders the eight
-layers in one surface pass. Paths are relative to the project root.
+Use a `layers` list for 1–16 materials per terrain. Rune blends color, normals,
+roughness, metalness, occlusion and specular in one surface pass. Paths are
+relative to the project root.
 
 ```json
 "layers": [
@@ -109,14 +107,20 @@ Automatic weights multiply the height and slope bands by `weight`, then normaliz
 the result across active layers. Unrestricted layers with equal weights blend
 equally. If every weight is zero, layer 0 covers the surface.
 
-For authored placement, add `control_maps`: one RGBA image for layers 0–3,
-and a second for layers 4–7. Supply one map per group of four layers:
+For painted placement, supply one RGBA image in `control_maps` for each group
+of four layers, including a partial final group. Use three maps for 9–12
+layers and four for 13–16. Omit `control_maps` for automatic placement.
+For example, a 16-layer terrain uses all four maps.
 
 ```json
-"control_maps": ["assets/weights_0.png", "assets/weights_1.png"]
+"control_maps": [
+  "assets/weights_0.png", "assets/weights_1.png",
+  "assets/weights_2.png", "assets/weights_3.png"
+]
 ```
 
-Red, green, blue and alpha select consecutive layers. Each layer's
+Red, green, blue and alpha select consecutive layers. In order, the four
+maps control layers 0–3, 4–7, 8–11 and 12–15. Each layer's
 `weight_source` chooses how its paint and bands contribute.
 
 | `weight_source` | With control maps | Without control maps |
@@ -138,13 +142,16 @@ a layer weight, not transparency. Author these images in an image tool or genera
 them in code.
 
 Each material retains its own filtering and independent procedural resolution
-(8–1024). Use `"filter":"point", "mipmaps":false` for crisp texels; weight-map
-transitions remain smooth. Layer maps are packed into two GPU atlases, each
-holding four materials. Layers in a group are expanded with nearest sampling
-to the group's largest map size; lower-resolution texels remain intact. Color,
-normal and ORM maps are limited to 1024 pixels per side, and control maps to 2048.
+(8–1024). Use `"filter":"point", "mipmaps":false` for crisp texels while
+keeping smooth weight-map transitions. Up to eight layers use groups of four
+materials per GPU atlas. Terrains with 9–16 layers use groups of eight.
+Rune resizes color, normal and ORM maps with nearest sampling to the largest
+map size in their group, up to 1024 pixels per side. If the group would
+exceed the renderer's width limit, Rune reduces its 1024-pixel cells to 512.
+For example, eight full-resolution layers in one atlas need 8192 pixels of
+texture width. Control maps share a common size up to 2048 pixels per side.
 The bridge also retains the packed control pixels for CPU queries and filters.
-Large sets cost more texture memory and sampling work; use only the layers needed.
+Large sets cost more texture memory and sampling work. Use only the layers needed.
 
 Material and control-map edits hot reload without rebuilding terrain geometry.
 Successful paint reloads refresh surface-filtered details. Invalid reloads
@@ -155,7 +162,7 @@ still control the entire terrain; layer transparency/emission are not blended.
 
 Do not combine a nonempty `layers` list with an enabled legacy `blend` object.
 Omitting both keeps the single base material. The Highland Walk example uses
-all eight slots with automatic height/slope placement.
+eight layers with automatic height/slope placement.
 
 Use `r3d_bridge.terrain_surface_weight(ctx, world, hit.entity, hit.point,
 "grass")` with a terrain raycast to get the combined weight for a tag. The
@@ -165,9 +172,13 @@ availability, including on the first frame before terrain material preparation.
 An unknown or empty tag, disabled terrain, or point outside the terrain returns
 `false`. Code that already owns terrain data
 can use `terrain.layer_weights` or `terrain.surface_weight` with local X/Z.
-Supply the packed `terrain.Control_Map` pixels when the layers use paint. The
-CPU evaluator uses the same bands, interpolated packed vertex normals, and
-clamped bilinear sampling as the renderer.
+`layer_weights` returns a `[terrain.MAX_LAYERS]f32` array with 16 entries.
+For paint, supply a `terrain.Control_Map` with the dimensions of one map
+and its linear RGBA8 pixels. Concatenate complete maps in descriptor order,
+with X varying fastest inside each row. Unused whole maps may follow the
+required ones, up to four in total. Existing two-map buffers remain valid
+for terrains with up to eight layers. The CPU evaluator uses the same bands,
+interpolated packed vertex normals and clamped bilinear sampling as the renderer.
 
 ### Legacy three-layer blend
 
@@ -462,12 +473,12 @@ caves and overhangs.
 ## Example and checks
 
 ```powershell
-odin build examples/terrain_3d -o:none -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/terrain_3d.exe
+.\tools\odin.bat build examples/terrain_3d -o:none -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/terrain_3d.exe
 ./build/terrain_3d.exe --console-dir=build/console/terrain
 ```
 
-On Linux, use `-out:build/terrain_3d` and run that executable. The `.bat` and `.sh`
-helpers select the appropriate extension for their platform.
+On Linux, use `sh tools/odin.sh`, omit `-linker:msvc`, and use
+`-out:build/terrain_3d` before running that executable.
 
 `tools/terrain_validation` checks decoding, collision, character traversal,
 activation, hierarchy edits, reload recovery, and ownership. It compares
@@ -476,21 +487,23 @@ checks cover unaffected chunk reuse, seam edits, queued updates, and detail
 refresh on commit. It also compares tagged CPU weights with the rendered
 blend, checks selective detail refresh on paint reload, and verifies layer
 colors, normal and ORM blending, point filtering, atlas mip isolation, all
-eight control channels, reload retention, noise continuity, and shader
-cleanup. It runs as part of `.\tools\validate.bat --all-examples`.
+16 control channels, reload retention, noise continuity, and shader
+cleanup. Use `.\tools\validate.bat --runtime` to include the GPU checks in
+the repository validation run.
 
 Run `terrain_validation --runtime-jobs` to repeat the native GPU checks with a
 three-thread shared pool and a one-slot queue. It also checks rebuild counters
 and unchanged-cache reuse, exercising caller fallback as well as background
 construction. CPU-only serial/parallel equality and output ownership are covered
-by `rune/r3d_bridge/terrain_jobs_test.odin`. On 2026-10-28, both passed with the
-pinned Odin toolchain and MSVC on Windows AMD64, hidden GLFW/Win32, NVIDIA GTX
-1060, and OpenGL 3.3. This does not establish Linux behavior or terrain speedups.
+by `rune/r3d_bridge/terrain_jobs_test.odin`. The 16-layer checks passed in
+both runtime modes with Odin `84bc3fc` and MSVC on Windows AMD64, hidden
+GLFW/Win32, NVIDIA RTX 5070 and OpenGL 3.3. These checks cover rendering
+correctness on that configuration. Linux and GPU performance remain unverified.
 
 To run its GPU checks independently:
 
 ```powershell
-odin build tools/terrain_validation -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/terrain_validation.exe
+.\tools\odin.bat build tools/terrain_validation -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/terrain_validation.exe
 ./build/terrain_validation.exe --runtime
 ```
 

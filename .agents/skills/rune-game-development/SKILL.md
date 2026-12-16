@@ -30,8 +30,9 @@ Read only the references needed for the task:
 Use Rune's current `docs/components.md`, schemas, focused guides, and the closest
 working example for API details. Do not load the entire manual or all examples
 for a small feature. Check installed source signatures before inventing calls.
-For terrain layer mixing, surface queries, and detail filtering or distance
-thinning, see `docs/terrain.md` and the rendering reference.
+For terrain mixing with up to 16 material layers and four RGBA control maps,
+surface queries, and detail filtering or distance thinning, see
+`docs/terrain.md` and the rendering reference.
 For model-wide slot or mesh material defaults, use the sidecar described in
 `docs/components.md` under ModelRenderer and in the rendering reference.
 

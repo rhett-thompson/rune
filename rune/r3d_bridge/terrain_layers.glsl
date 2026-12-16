@@ -88,12 +88,11 @@ float band(vec4 range, float value) {
 }
 vec4 parameter(int layer, int row) {return texelFetch(u_parameters,ivec2(layer,row),0);}
 vec4 control_group(vec2 uv, int group) {
-    vec2 size = vec2(textureSize(u_controls,0));
-    vec2 half_texel = 0.5 / size;
-    vec2 p = vec2(uv.x,(uv.y+float(group))*0.5);
-    p = clamp(p,vec2(half_texel.x,float(group)*0.5+half_texel.y),
-                vec2(1.0-half_texel.x,float(group+1)*0.5-half_texel.y));
-    return textureLod(u_controls,p,0.0);
+    // Clamp within the tile so bilinear filtering never crosses into another map.
+    vec2 grid = vec2(u_terrain.w>1.0 ? 2.0 : 1.0, u_terrain.w>2.0 ? 2.0 : 1.0);
+    vec2 half_texel = 0.5 * grid / vec2(textureSize(u_controls,0));
+    vec2 p = clamp(uv,half_texel,1.0-half_texel);
+    return textureLod(u_controls,(vec2(group%2,group/2)+p)/grid,0.0);
 }
 void accumulate(sampler2D atlas, int slot, int layer, float weight,
                 vec3 position, vec3 dx, vec3 dy, vec3 projections,
@@ -112,31 +111,27 @@ void fragment() {
     projections/=max(projections.x+projections.y+projections.z,0.0001);
     vec3 dx=dFdx(v_terrain_position), dy=dFdy(v_terrain_position);
     float slope=degrees(acos(clamp(n.y,0.0,1.0)));
-    vec4 controls_a=vec4(1), controls_b=vec4(1);
-    if (u_terrain.w>0.5) {
-        vec2 uv=v_terrain_position.xz/u_terrain.xy;
-        controls_a=control_group(uv,0); controls_b=control_group(uv,1);
-    }
-    float weights[8]; float total=0.0;
+    vec2 uv=v_terrain_position.xz/u_terrain.xy;
+    vec4 controls=vec4(1);
+    float weights[16]; float total=0.0;
     int count=int(u_terrain.z);
-    for (int i=0;i<8;++i) {
-        float w=0.0;
-        if (i<count) {
-            vec4 layer=parameter(i,3);
-            w=layer.z;
-            if (u_terrain.w>0.5 && layer.w!=1.0) w *= i<4 ? controls_a[i] : controls_b[i-4];
-            if (u_terrain.w<=0.5 || layer.w!=0.0) w *= band(parameter(i,4),v_terrain_position.y)*band(parameter(i,5),slope);
-        }
+    for (int i=0;i<count;++i) {
+        if (u_terrain.w>0.5 && i%4==0) controls=control_group(uv,i/4);
+        vec4 layer=parameter(i,3);
+        float w=layer.z;
+        if (u_terrain.w>0.5 && layer.w!=1.0) w *= controls[i%4];
+        if (u_terrain.w<=0.5 || layer.w!=0.0) w *= band(parameter(i,4),v_terrain_position.y)*band(parameter(i,5),slope);
         weights[i]=w; total+=w;
     }
     if (total<0.00001) {weights[0]=1.0; total=1.0;}
     vec3 color=vec3(0), orm=vec3(0), gradient=vec3(0);
     float specular=0.0;
-    for (int i=0;i<8;++i) {
+    int slots=count>8 ? 8 : 4;
+    for (int i=0;i<count;++i) {
         float weight=weights[i]/total;
         if (weight<=0.0) continue;
-        if (i<4) accumulate(u_layers_a,i,i,weight,v_terrain_position,dx,dy,projections,color,orm,gradient);
-        else accumulate(u_layers_b,i-4,i,weight,v_terrain_position,dx,dy,projections,color,orm,gradient);
+        if (i<slots) accumulate(u_layers_a,i,i,weight,v_terrain_position,dx,dy,projections,color,orm,gradient);
+        else accumulate(u_layers_b,i-slots,i,weight,v_terrain_position,dx,dy,projections,color,orm,gradient);
         specular+=parameter(i,0).a*weight;
     }
     ALBEDO*=color;

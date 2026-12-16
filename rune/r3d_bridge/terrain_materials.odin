@@ -8,7 +8,8 @@ import rl "vendor:raylib"
 
 // Three maps occupy aligned square cells in a 1x4 atlas. The shader wraps
 // samples inside each cell and caps mip levels before the cells merge.
-// One atlas per layer fits R3D's four-custom-sampler budget.
+// Legacy blends bind these directly. Terrain layer lists combine them into
+// two wider atlases in terrain_layer_set.odin.
 Terrain_Layer_Asset :: struct {
 	texture: rl.Texture2D,
 	manager: ^assets.Asset_Manager,

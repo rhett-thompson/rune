@@ -484,6 +484,20 @@ completion, and native body installation on a subsequent query or physics sync.
 
 ### Terrain layer weights and painted details
 
+For 1–16 layers, check the map count in `schemas/terrain.schema.json` and
+`rune/terrain/layers.odin`. Painted terrains need one RGBA map per four
+layers, rounded up. In `rune/r3d_bridge/terrain_layer_set.odin`, the CPU
+keeps each map contiguous in descriptor order. The GPU tiles the same
+pixels in up to two columns and two rows. Check the half-texel clamp in
+`control_group` when weight errors occur at terrain edges.
+
+The native limit in `third_party/r3d-shadows/r3d_config.h` is four custom
+samplers. The terrain shader uses two material atlases, one parameter texture
+and one control texture. Material atlas groups change from four to eight
+slots above eight layers. Check the renderer width limit if a 1024-pixel
+material looks softer on a larger terrain palette. See `docs/terrain.md`
+and the GPU checks in `tools/terrain_validation/layers.odin`.
+
 `rune/terrain/layers.odin` validates surface tags and per-layer weight sources.
 The default source keeps the legacy paint-or-bands behavior. `paint_and_bands`
 limits a painted layer to its bands. `bands` allows an unpainted automatic

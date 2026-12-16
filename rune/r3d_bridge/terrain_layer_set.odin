@@ -4,6 +4,7 @@ import "core:fmt"
 import "rune:assets"
 import "rune:terrain"
 import rl "vendor:raylib"
+import "vendor:raylib/rlgl"
 import r3d "r3d:r3d"
 
 Terrain_Layer_Set :: struct {
@@ -21,7 +22,7 @@ Terrain_Paint_Source :: struct {
 Terrain_Paint :: struct {
 	texture: rl.Texture2D,
 	manager: ^assets.Asset_Manager,
-	sources: [2]Terrain_Paint_Source,
+	sources: [terrain.MAX_CONTROL_MAPS]Terrain_Paint_Source,
 	controls: terrain.Control_Map,
 }
 
@@ -39,30 +40,41 @@ release_terrain_layer_set :: proc(set:^Terrain_Layer_Set) {
 	set^={}
 }
 
-// Copy raw channels, including alpha: control-map A is the fourth layer weight.
-copy_layer_pixels :: proc(destination:^rl.Image,source:rl.Image,x_offset,y_offset:i32) {
-	src := ([^]rl.Color)(source.data)
-	dst := ([^]rl.Color)(destination.data)
-	for y:i32=0; y<source.height; y+=1 {for x:i32=0; x<source.width; x+=1 {
-		dst[(y+y_offset)*destination.width+x+x_offset]=src[y*source.width+x]
-	}}
+// Allocate on the GPU and upload one tile at a time. A full-sized eight-column
+// material atlas would otherwise need another 128 MiB of CPU staging memory.
+terrain_atlas_texture :: proc(width,height: i32) -> rl.Texture2D {
+	format :: rl.PixelFormat.UNCOMPRESSED_R8G8B8A8
+	id := rlgl.LoadTexture(nil,width,height,i32(format),1)
+	return {id=id,width=width,height=height,mipmaps=1,format=format}
 }
 
-pack_terrain_layers :: proc(layers:[]Terrain_Layer_Asset) -> (rl.Texture2D,bool) {
+upload_terrain_tile :: proc(atlas,source: rl.Texture2D, x,y,width,height: i32, pixels: []u8 = nil) -> bool {
+	image := rl.LoadImageFromTexture(source)
+	if image.data==nil {return false}
+	defer rl.UnloadImage(image)
+	rl.ImageFormat(&image,.UNCOMPRESSED_R8G8B8A8)
+	if image.width!=width || image.height!=height {rl.ImageResizeNN(&image,width,height)}
+	if image.data==nil || image.format!=.UNCOMPRESSED_R8G8B8A8 || image.width!=width || image.height!=height {return false}
+	// Keep raw channels, including alpha, for CPU paint queries.
+	if pixels!=nil {copy(pixels,([^]u8)(image.data)[:4*width*height])}
+	rl.UpdateTextureRec(atlas,{f32(x),f32(y),f32(width),f32(height)},image.data)
+	return true
+}
+
+pack_terrain_layers :: proc(layers:[]Terrain_Layer_Asset, width_limit:i32) -> (rl.Texture2D,bool) {
 	size:i32=8
 	for layer in layers {size=max(size,layer.texture.width)}
-	atlas:=rl.GenImageColor(4*size,4*size,rl.WHITE)
-	defer rl.UnloadImage(atlas)
-	for layer,i in layers {
-		image:=rl.LoadImageFromTexture(layer.texture)
-		if image.data==nil {return {},false}
-		rl.ImageFormat(&image,.UNCOMPRESSED_R8G8B8A8)
-		rl.ImageResizeNN(&image,size,4*size)
-		copy_layer_pixels(&atlas,image,i32(i)*size,0)
-		rl.UnloadImage(image)
-	}
-	texture:=rl.LoadTextureFromImage(atlas)
+	columns := max(1,i32(len(layers)))
+	// Keep power-of-two cells so each mip stays aligned, even on 4096px GPUs.
+	if columns*size>width_limit {size/=2}
+	texture:=terrain_atlas_texture(columns*size,4*size)
 	if !rl.IsTextureValid(texture) {return {},false}
+	for layer,i in layers {
+		if !upload_terrain_tile(texture,layer.texture,i32(i)*size,0,size,4*size) {
+			rl.UnloadTexture(texture)
+			return {},false
+		}
+	}
 	rl.GenTextureMipmaps(&texture)
 	return texture,true
 }
@@ -71,22 +83,20 @@ pack_terrain_controls :: proc(paint: ^Terrain_Paint, textures: []rl.Texture2D) -
 	width,height:i32=1,1
 	for texture in textures {width=max(width,texture.width); height=max(height,texture.height)}
 	width,height=min(width,2048),min(height,2048)
-	pixels,allocation_error := make([]u8,8*int(width)*int(height))
+	group_bytes := 4*int(width)*int(height)
+	pixels,allocation_error := make([]u8,len(textures)*group_bytes)
 	if allocation_error!=nil {return false}
 	paint.controls = {width=int(width),height=int(height),pixels=pixels}
-	atlas := rl.Image{data=raw_data(pixels),width=width,height=2*height,mipmaps=1,format=.UNCOMPRESSED_R8G8B8A8}
-	for texture,i in textures {
-		image:=rl.LoadImageFromTexture(texture)
-		if image.data==nil {return false}
-		rl.ImageFormat(&image,.UNCOMPRESSED_R8G8B8A8)
-		rl.ImageResizeNN(&image,width,height)
-		valid := image.data!=nil && image.format==.UNCOMPRESSED_R8G8B8A8 && image.width==width && image.height==height
-		if valid {copy_layer_pixels(&atlas,image,0,i32(i)*height)}
-		if image.data!=nil {rl.UnloadImage(image)}
-		if !valid {return false}
-	}
-	paint.texture=rl.LoadTextureFromImage(atlas)
+	// The GPU tiles up to four 2048px maps in a 2x2 grid. The CPU keeps
+	// contiguous maps in descriptor order, independent of the GPU layout.
+	columns := 2 if len(textures)>1 else 1
+	rows := 2 if len(textures)>2 else 1
+	paint.texture=terrain_atlas_texture(i32(columns)*width,i32(rows)*height)
 	if !rl.IsTextureValid(paint.texture) {return false}
+	for texture,i in textures {
+		group := pixels[i*group_bytes:][:group_bytes]
+		if !upload_terrain_tile(paint.texture,texture,i32(i%2)*width,i32(i/2)*height,width,height,group) {return false}
+	}
 	rl.SetTextureFilter(paint.texture,.BILINEAR)
 	rl.SetTextureWrap(paint.texture,.CLAMP)
 	return true
@@ -97,8 +107,8 @@ pack_terrain_controls :: proc(paint: ^Terrain_Paint, textures: []rl.Texture2D) -
 stage_terrain_layer_set :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, current,staged: ^Terrain_Layer_Set,
 		d: terrain.Description, base: r3d.Material, source: string) {
 	layers:[terrain.MAX_LAYERS]Terrain_Layer_Asset
-	controls:[2]rl.Texture2D
-	paint_sources:[2]Terrain_Paint_Source
+	controls:[terrain.MAX_CONTROL_MAPS]rl.Texture2D
+	paint_sources:[terrain.MAX_CONTROL_MAPS]Terrain_Paint_Source
 	manager_changed := current.paint.manager!=manager
 	signature:u64=1
 	ready:=true
@@ -123,7 +133,7 @@ stage_terrain_layer_set :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, c
 	ok := true
 	if current.parameters.id==0 || manager_changed || current.signature!=signature {
 		staged.signature=signature
-		ok=pack_terrain_layer_set(staged,d,layers[:len(d.layers)])
+		ok=pack_terrain_layer_set(staged,d,layers[:len(d.layers)],max(4096,ctx.render_limits[0]))
 	}
 	if ok && (current.paint.texture.id==0 || manager_changed || current.paint.sources!=paint_sources) {
 		staged.paint.manager=manager
@@ -138,24 +148,28 @@ stage_terrain_layer_set :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, c
 	assets.resolve_asset_failure(manager,source,"layers",source)
 }
 
-pack_terrain_layer_set :: proc(set: ^Terrain_Layer_Set, d: terrain.Description, layers: []Terrain_Layer_Asset) -> bool {
-	for group in 0..<2 {
-		start,end := min(group*4,len(layers)),min(group*4+4,len(layers))
-		texture,ok := pack_terrain_layers(layers[start:end])
+pack_terrain_layer_set :: proc(set: ^Terrain_Layer_Set, d: terrain.Description, layers: []Terrain_Layer_Asset, width_limit: i32) -> bool {
+	// Keep the original groups for existing terrains. Wider groups still fit
+	// R3D's four samplers together with the parameter and control textures.
+	slots := 8 if len(layers)>8 else 4
+	for group in 0..<len(set.atlases) {
+		start,end := min(group*slots,len(layers)),min((group+1)*slots,len(layers))
+		texture,ok := pack_terrain_layers(layers[start:end],width_limit)
 		if !ok {return false}
 		set.atlases[group]=texture
 	}
-	parameters:[6][8][4]f32
+	parameters:[6][terrain.MAX_LAYERS][4]f32
 	for layer,i in d.layers {
+		atlas:=set.atlases[i/slots]
 		sampling:=layers[i].sampling
-		sampling[1]=f32(set.atlases[i/4].width/4)
-		sampling[2]=f32(set.atlases[i/4].mipmaps-1) if layers[i].sampling[2]>0 else 0
+		sampling[1]=f32(atlas.height/4)
+		sampling[2]=f32(atlas.mipmaps-1) if layers[i].sampling[2]>0 else 0
 		parameters[0][i]=layers[i].color; parameters[1][i]=layers[i].pbr
 		parameters[2][i]=sampling
 		parameters[3][i]={layer.tile_size[0],layer.tile_size[1],layer.weight,f32(terrain.layer_weight_source(layer))}
 		parameters[4][i]=layer.height; parameters[5][i]=layer.slope
 	}
-	image:=rl.Image{data=&parameters,width=8,height=6,mipmaps=1,format=.UNCOMPRESSED_R32G32B32A32}
+	image:=rl.Image{data=&parameters,width=terrain.MAX_LAYERS,height=6,mipmaps=1,format=.UNCOMPRESSED_R32G32B32A32}
 	set.parameters=rl.LoadTextureFromImage(image)
 	return rl.IsTextureValid(set.parameters)
 }
@@ -174,6 +188,6 @@ bind_terrain_layer_set :: proc(set: ^Terrain_Layer_Set, shader: ^r3d.SurfaceShad
 	r3d.SetSurfaceShaderSampler(shader,"u_layers_b",set.atlases[1])
 	r3d.SetSurfaceShaderSampler(shader,"u_parameters",set.parameters)
 	r3d.SetSurfaceShaderSampler(shader,"u_controls",set.paint.texture)
-	info:=[4]f32{d.size[0],d.size[1],f32(len(d.layers)),1 if len(d.control_maps)>0 else 0}
+	info:=[4]f32{d.size[0],d.size[1],f32(len(d.layers)),f32(len(d.control_maps))}
 	r3d.SetSurfaceShaderUniform(shader,"u_terrain",&info)
 }
