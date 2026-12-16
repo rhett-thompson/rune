@@ -558,6 +558,83 @@ hidden_present :: proc(game: ^rune.Engine) {
 	assert(rune.show_window(game))
 }
 
+validate_display_size :: proc(game: ^rune.Engine, mode: rune.Window_Mode, monitor: i32, size: [2]i32) {
+	// Allow X11 to deliver the move and resize on separate event turns.
+	for frame in 0..<90 {
+		hidden_present(game)
+		metrics := rune.window_metrics()
+		actual := metrics.screen when ODIN_OS == .Darwin else metrics.framebuffer
+		if frame >= 2 && rune.window_mode() == mode && rl.GetCurrentMonitor() == monitor && actual == size {return}
+		rl.WaitTime(0.01)
+	}
+	assert(false,fmt.tprint("Expected ",mode," on monitor ",monitor," at ",size,
+		", got monitor ",rl.GetCurrentMonitor()," and ",rune.window_metrics()))
+}
+
+validate_display_runtime :: proc() {
+	write_project(`{"width":320,"height":240,"mode":"windowed"}`)
+	game, ok := rune.init(fixture,defer_window_show=true)
+	assert(ok)
+	defer rune.shutdown(&game)
+	// A focus change during exclusive mode can minimize the test window.
+	rl.SetWindowState({.WINDOW_ALWAYS_RUN})
+	defer rl.ClearWindowState({.WINDOW_ALWAYS_RUN})
+	monitor, count := rl.GetCurrentMonitor(), rl.GetMonitorCount()
+	info, found := rune.window_monitor_info(&game,monitor)
+	assert(found && info.work_size[0] > 0 && info.work_size[1] > 0)
+	assert(!rune.set_window_display(&game,.Windowed,count))
+	assert(!rune.set_window_display(&game,.Windowed,monitor,{640,0}))
+	assert(!rune.set_window_display(&game,.Borderless,monitor,{640,360}))
+	assert(!rune.set_window_display(&game,.Fullscreen,monitor,{1,1}))
+	validate_hidden_state(&game,true,.Windowed)
+
+	// Prefer a common mode below the desktop size so the transition back to
+	// borderless catches accidental reuse of the exclusive video dimensions.
+	sizes := rune.window_monitor_resolutions(monitor)
+	defer delete(sizes)
+	exclusive: [2]i32
+	for size in sizes {
+		if size == info.desktop_size || size[0] > info.desktop_size[0] || size[1] > info.desktop_size[1] {continue}
+		if size[0] < 1024 || size[1] < 720 || size[0] > 1920 || size[1] > 1080 {continue}
+		if size[0]*size[1] > exclusive[0]*exclusive[1] {exclusive = size}
+	}
+	if exclusive != {} {
+		assert(rune.set_window_display(&game,.Fullscreen,monitor,exclusive))
+		validate_hidden_state(&game,true,.Fullscreen)
+		assert(rune.window_mode() == .Windowed,"exclusive mode waits for the first presentation")
+		validate_display_size(&game,.Fullscreen,monitor,exclusive)
+		during, valid := rune.window_monitor_info(&game,monitor)
+		assert(valid && during.desktop_size == info.desktop_size,"exclusive resize preserves the desktop dimensions")
+		assert(rune.set_window_display(&game,.Borderless,monitor))
+		validate_display_size(&game,.Borderless,monitor,info.desktop_size)
+		fmt.println("Deferred fullscreen and desktop restoration passed at",exclusive)
+	} else {
+		fmt.println("Custom fullscreen skipped because no suitable alternate mode was reported")
+	}
+
+	size := [2]i32{640,360}
+	assert(rune.set_window_display(&game,.Windowed,monitor,size))
+	validate_display_size(&game,.Windowed,monitor,size)
+	windowed_monitor := monitor
+	if count > 1 {
+		windowed_monitor = (monitor+1)%count
+		fmt.println("Switching monitors",monitor,"and",windowed_monitor)
+		assert(rune.set_window_display(&game,.Windowed,windowed_monitor,size))
+		validate_display_size(&game,.Windowed,windowed_monitor,size)
+		other_info, valid := rune.window_monitor_info(&game,windowed_monitor)
+		assert(valid && rune.set_window_display(&game,.Borderless,windowed_monitor))
+		validate_display_size(&game,.Borderless,windowed_monitor,other_info.desktop_size)
+	} else {
+		fmt.println("Monitor switching skipped because only one monitor was reported")
+	}
+	assert(rune.set_window_display(&game,.Borderless,monitor))
+	validate_display_size(&game,.Borderless,monitor,info.desktop_size)
+	validate_borderless_native_state(&game)
+	assert(rune.set_window_mode(&game,.Windowed))
+	validate_display_size(&game,.Windowed,windowed_monitor,size)
+	fmt.println("Display selection, native window size and borderless restoration passed")
+}
+
 validate_hidden_minimized :: proc(game: ^rune.Engine) {
 	resizable := rl.IsWindowState({.WINDOW_RESIZABLE})
 	// Poll the asynchronous minimize event without blocking preparation. Drop
@@ -650,7 +727,9 @@ main :: proc() {
 			validate_frame_pacing_runtime()
 			validate_borderless_shutdown_reset()
 			validate_runtime()
+			validate_display_runtime()
 			validate_cursor_shutdown_runtime()
+		case "--display-runtime": validate_display_runtime()
 		case "--cursor-shutdown-runtime": validate_cursor_shutdown_runtime()
 		case "--frame-pacing-runtime": validate_frame_pacing_runtime()
 		case "--deferred-startup-runtime": validate_deferred_startup_runtime()

@@ -1,5 +1,6 @@
 package core
 
+import "core:slice"
 import "rune:console"
 import rl "vendor:raylib"
 
@@ -14,6 +15,9 @@ Window_State :: struct {
 	hidden_always_run: bool,
 	// Requested mode while startup or persistent hiding defers native changes.
 	startup_mode: Window_Mode,
+	startup_monitor: i32,
+	startup_resolution: [2]i32,
+	fullscreen_desktop: Window_Monitor,
 	// Native client size and desktop position, retained across mode changes.
 	size: [2]i32,
 	position: rl.Vector2,
@@ -71,32 +75,55 @@ window_mode :: proc(engine: ^Engine = nil) -> Window_Mode {
 // Call between frames or during update, before BeginDrawing. Idempotent.
 // Changes runtime state only; project.json remains the startup configuration.
 set_window_mode :: proc(engine: ^Engine, mode: Window_Mode) -> bool {
+	return set_window_display(engine, mode, -1)
+}
+
+// A zero-based monitor and native client size, or -1 and {} to leave placement
+// to the usual mode transition. Borderless always fills the desktop.
+set_window_display :: proc(engine: ^Engine, mode: Window_Mode, monitor: i32, resolution: [2]i32 = {}) -> bool {
 	if engine == nil || !rl.IsWindowReady() || window_mode_name(mode) == "" {return false}
-	if engine.window.hidden {
-		// Native mode changes (including maximize/monitor attachment) can show
-		// the surface. Preserve all requests until explicitly revealed.
+	if monitor < -1 || monitor >= rl.GetMonitorCount() {return false}
+	if resolution != {} {
+		if monitor < 0 || mode == .Borderless || resolution[0] <= 0 || resolution[1] <= 0 {return false}
+		if mode == .Fullscreen {
+			info, ok := window_monitor_info(engine, monitor)
+			if !ok {return false}
+			if resolution != info.desktop_size {
+				sizes := window_monitor_resolutions(monitor, context.temp_allocator)
+				if !slice.contains(sizes[:], resolution) {return false}
+			}
+		}
+	}
+	if engine.window.hidden || (engine.window.show_pending && mode == .Fullscreen) {
+		// GLFW's Win32 monitor attachment can show a hidden window. Defer the
+		// whole request so the first reveal uses the selected display and size.
 		engine.window.startup_mode = mode
+		engine.window.startup_monitor = monitor
+		engine.window.startup_resolution = resolution
 		return true
 	}
-	if engine.window.show_pending && mode == .Fullscreen {
-		engine.window.startup_mode = mode
-		// GLFW's Win32 monitor attachment shows even a hidden window. Wait
-		// until a complete frame has been painted before entering fullscreen.
-		return true
-	}
-	return apply_window_mode(engine, mode)
+	if !apply_window_mode(engine, mode, target = monitor, resolution = resolution) {return false}
+	engine.window.startup_monitor = -1
+	engine.window.startup_resolution = {}
+	return true
 }
 
 @(private)
-apply_window_mode :: proc(engine: ^Engine, mode: Window_Mode, restore_maximized: bool = true) -> bool {
+apply_window_mode :: proc(engine: ^Engine, mode: Window_Mode, restore_maximized: bool = true,
+	target: i32 = -1, resolution: [2]i32 = {}) -> bool {
 	previous := window_mode()
-	if previous == mode {
+	current := rl.GetCurrentMonitor()
+	monitor := target if target >= 0 else current
+	size := resolution
+	if mode == .Fullscreen && target >= 0 && size == {} {
+		info, ok := window_monitor_info(engine, monitor)
+		if !ok {return false}
+		size = info.desktop_size
+	}
+	if previous == mode && current == monitor && (size == {} || native_window_size() == size) {
 		if engine.window.show_pending {engine.window.startup_mode = mode}
 		return true
 	}
-	monitor := rl.GetCurrentMonitor()
-	monitor_size := [2]i32{rl.GetMonitorWidth(monitor), rl.GetMonitorHeight(monitor)}
-	if mode == .Borderless && (monitor_size[0] <= 0 || monitor_size[1] <= 0) {return false}
 	vsync := rl.IsWindowState({.VSYNC_HINT})
 	if previous == .Windowed {
 		engine.window.maximized = rl.IsWindowMaximized() || engine.window.pending_maximize
@@ -114,12 +141,22 @@ apply_window_mode :: proc(engine: ^Engine, mode: Window_Mode, restore_maximized:
 	if rl.IsWindowFullscreen() {rl.ToggleFullscreen()}
 	if rl.IsWindowState({.BORDERLESS_WINDOWED_MODE}) {rl.ToggleBorderlessWindowed()}
 	rl.ClearWindowState({.WINDOW_UNDECORATED})
-	if previous != .Windowed && engine.window.saved {
+	if previous != .Windowed && engine.window.saved && !(mode == .Windowed && target >= 0) {
 		resize_native_window(engine.window.size)
 		rl.SetWindowPosition(i32(engine.window.position.x), i32(engine.window.position.y))
 	}
 	switch mode {
 	case .Windowed:
+		if target >= 0 {
+			info, ok := window_monitor_info(engine, monitor)
+			if !ok {return false}
+			if size == {} {size = engine.window.size}
+			center_window_on_monitor(info, size)
+			engine.window.size = size
+			engine.window.position = rl.GetWindowPosition()
+			engine.window.saved = true
+			engine.window.maximized = false
+		}
 		engine.window.geometry_pending_until = rl.GetTime()+1
 		if engine.window.maximized {
 			if !restore_maximized {
@@ -138,17 +175,46 @@ apply_window_mode :: proc(engine: ^Engine, mode: Window_Mode, restore_maximized:
 		// raylib 6's borderless toggle attaches a fullscreen monitor. Use a
 		// normal undecorated window so desktop switching stays available, with
 		// the same exported API for both static and shared raylib builds.
+		// Detaching exclusive fullscreen above restores the desktop video mode.
+		monitor_size := [2]i32{rl.GetMonitorWidth(monitor), rl.GetMonitorHeight(monitor)}
+		if monitor_size[0] <= 0 || monitor_size[1] <= 0 {return false}
 		rl.SetWindowState({.WINDOW_UNDECORATED})
 		position := rl.GetMonitorPosition(monitor)
 		rl.SetWindowPosition(i32(position.x), i32(position.y))
 		resize_native_window(monitor_size)
-	case .Fullscreen: rl.ToggleFullscreen()
+	case .Fullscreen:
+		info, ok := window_monitor_info(engine, monitor)
+		if !ok {return false}
+		engine.window.fullscreen_desktop = info
+		if rl.GetCurrentMonitor() != monitor {
+			center_window_on_monitor(info, {min(engine.window.size[0], info.work_size[0]),
+				min(engine.window.size[1], info.work_size[1])})
+		}
+		rl.ToggleFullscreen()
+		if rl.IsWindowFullscreen() {
+			if rl.GetCurrentMonitor() != monitor {rl.SetWindowMonitor(monitor)}
+			// raylib attaches at desktop resolution, regardless of window size.
+			if size != {} && size != info.desktop_size {resize_native_window(size)}
+		}
 	}
 	// Monitor changes can reset the swap interval. Force the requested state.
 	apply_vsync(vsync)
 	succeeded := window_mode() == mode
+	when ODIN_OS == .Windows {
+		if target >= 0 && (rl.GetCurrentMonitor() != target || (size != {} && native_window_size() != size)) {
+			return false
+		}
+	}
 	if succeeded && engine.window.show_pending {engine.window.startup_mode = mode}
 	return succeeded
+}
+
+@(private)
+center_window_on_monitor :: proc(info: Window_Monitor, size: [2]i32) {
+	position := info.work_position + (info.work_size-size)/2
+	// Moving between DPI domains can change the native client size.
+	rl.SetWindowPosition(position[0], position[1])
+	resize_native_window(size)
 }
 
 // Built-in loops call this after the first EndDrawing. Custom loops should do
@@ -172,6 +238,8 @@ set_window_hidden :: proc(engine: ^Engine, hidden: bool) -> bool {
 		if engine.window.hidden {return rl.IsWindowHidden()}
 		mode := window_mode(engine)
 		if rl.IsWindowFullscreen() {
+			engine.window.startup_monitor = rl.GetCurrentMonitor()
+			engine.window.startup_resolution = native_window_size()
 			// GLFW ignores hiding exclusive fullscreen. Hide the Win32 surface
 			// before detaching the monitor, then use the normal raylib hide path.
 			when ODIN_OS == .Windows {ShowWindow(rl.GetWindowHandle(), 0)}
@@ -198,7 +266,7 @@ set_window_hidden :: proc(engine: ^Engine, hidden: bool) -> bool {
 		rl.RestoreWindow()
 		if !resizable {rl.ClearWindowState({.WINDOW_RESIZABLE})}
 	}
-	if !set_window_mode(engine, mode) {
+	if !set_window_display(engine, mode, engine.window.startup_monitor, engine.window.startup_resolution) {
 		engine.window.hidden = was_hidden
 		engine.window.show_pending = was_pending
 		engine.window.startup_mode = mode

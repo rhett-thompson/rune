@@ -153,6 +153,42 @@ Rune's frame loop completes asynchronous desktop operations such as restoring
 a maximized window. Custom loops should call `rune.begin_frame(&game)` before
 their update and draw work. These calls do not rewrite `project.json`.
 
+### Choosing a monitor and size
+
+Use `rune.set_window_display` for an explicit display change during update.
+Monitor indices match raylib's zero-based `GetCurrentMonitor` and
+`GetMonitorName`. Refresh the list when displays change and recheck any saved
+index against `GetMonitorCount`.
+
+```odin
+index := rl.GetCurrentMonitor()
+info, available := rune.window_monitor_info(&game, index)
+if available && info.work_size[0] >= 1344 && info.work_size[1] >= 784 {
+    ok := rune.set_window_display(&game, .Windowed, index, {1280, 720})
+    // Handle a rejected change before saving the selection.
+}
+```
+
+Windowed sizes are native client dimensions (pixels on Windows and X11).
+Choose a size that leaves room for decorations in the monitor's work area.
+Omit the size to keep the normal window dimensions. Borderless accepts only
+an omitted or zero size and fills the desktop. Fullscreen defaults to the
+desktop mode. For other fullscreen sizes, use `rune.window_monitor_resolutions(index)`
+and `defer delete(sizes)` on the returned dynamic array. Refresh rates and
+color formats with equal dimensions share one entry. An empty array means
+only the desktop mode is available. The game owns the preference and UI.
+
+`window_monitor_info` preserves the desktop geometry during an exclusive
+resolution change. The pinned static Windows and Linux AMD64 raylib archives
+provide GLFW's monitor work area, content scale, and video modes. Other
+builds, including shared raylib, use monitor bounds, unit scale, and desktop
+fullscreen. Window placement and mode changes use raylib in both cases.
+Deferred fullscreen and hidden windows retain the selected monitor and size
+until reveal. As with `set_window_mode`, a deferred success indicates a queued
+request. Check the result of `show_window` in custom loops.
+
+### Frame pacing
+
 `rune.set_vsync(&game, enabled: bool) -> bool` and
 `rune.set_target_fps(&game, fps: i32) -> bool` also return success. Call them
 during update or between frames, before drawing. They change the active window's
@@ -310,6 +346,7 @@ $exe = '.exe'
 odin build tools/window_validation -linker:msvc -collection:rune=rune "-out:build/window_validation$exe"
 & "./build/window_validation$exe"
 & "./build/window_validation$exe" --frame-pacing-runtime
+& "./build/window_validation$exe" --display-runtime
 & "./build/window_validation$exe" --cursor-shutdown-runtime
 & "./build/window_validation$exe" --runtime
 & "./build/window_validation$exe" --startup-windowed
@@ -324,6 +361,13 @@ The validation helpers also compile this validator with
 on Windows, place the toolchain's matching `raylib.dll` beside the executable or
 on `PATH`; on Linux, make its `vendor/raylib/linux` directory available through
 `LD_LIBRARY_PATH` if it is not already on the loader's search path.
+
+`--display-runtime` checks native window sizing, monitor changes when two
+displays are connected, and deferred fullscreen at a supported alternate size
+when available. On Windows AMD64 with static raylib and two 3840×2160 displays
+at 175% scaling, the validator exercised 1920×1080 exclusive mode, desktop
+restoration, and moving between both monitors. Mixed-DPI moves and Linux
+display selection still need native validation.
 
 `--frame-pacing-runtime` hides windows after startup, checks independent V-Sync
 and cap settings, measures the native software limiter, and exercises engine

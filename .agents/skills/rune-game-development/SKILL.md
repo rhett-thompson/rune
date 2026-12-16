@@ -157,6 +157,10 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   texture lifetime.
 - Use `ui.focus_widget` during a layout to route custom navigation to an enabled
   widget and reveal it within its scroll panels.
+- Use `rune.set_window_display` for explicit monitor and native size changes.
+  Query `rune.window_monitor_info` and `rune.window_monitor_resolutions` before
+  presenting display choices. See [display settings](references/rendering-ui-audio.md#canvas-and-coordinates)
+  for mode, platform and ownership details.
 - Use `ecs.OrbitCamera3D` for reusable 3D orbit navigation. Tool viewports can
   supply resolved input from `ui_update` for navigation while paused; the host
   owns focus and drag capture. Keep framing targets and level interpretation in

@@ -550,6 +550,16 @@ do not bake game-specific rotations or disable lighting to compensate. See
 
 ## Canvas and coordinates
 
+Use `rune.set_window_display(game, mode, index, size)` during update for
+zero-based raylib monitor indices and native client sizes. Check the selected
+monitor with `rune.window_monitor_info(game, index)`. Borderless fills the
+desktop and takes no size. Fullscreen defaults to desktop resolution. Query
+`sizes := rune.window_monitor_resolutions(index)` for additional supported
+dimensions and `defer delete(sizes)`. The pinned static Windows/Linux AMD64
+builds expose mode enumeration. Shared builds use desktop fullscreen.
+The game owns preference storage and fallback for disconnected displays.
+See `docs/display.md` and `rune/core/window_monitors.odin`.
+
 Read display settings (`docs/display.md`) before custom drawing or picking.
 `pre_draw`, automatic 2D scene rendering, registered `draw`, and gizmos share the
 game canvas. `draw_ui` follows canvas presentation at native logical resolution.
