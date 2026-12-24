@@ -25,6 +25,12 @@ to `ecs.init_registry` and `project.layers` to `scene.load_with_layers`.
 Keep the bus order consistent with the mixer. See
 [custom audio buses](docs/audio-mixer.md#custom-buses).
 
+Keep [navigation state](docs/navigation-3d.md) and
+[asset caches](docs/assets.md) on their owners' persistent allocators. On
+the pinned Odin toolchain a map created without a capacity can compare nil
+before its first insertion even though it has an allocator. Test ownership
+across a caller allocator change, frame reset, replacement, and teardown.
+
 For terrain layer changes, keep CPU weights, shader sampling and the terrain
 schema aligned. The renderer packs up to 16 layers into four custom samplers.
 Use the [terrain checks](docs/terrain.md#example-and-checks) to compare painted

@@ -173,7 +173,7 @@ init :: proc() -> World {
 	scene_data_arena, _ := mem.new(mem.Dynamic_Arena)
 	assert(scene_data_arena != nil)
 	mem.dynamic_arena_init(scene_data_arena)
-	return World {
+	world := World {
 		static_meshes = make(map[Entity]Static_Mesh),
 		character_controllers_3d = make(map[Entity]CharacterController3D),
 		character_controller_states_3d = make(map[Entity]Character_Controller_State_3D),
@@ -260,6 +260,8 @@ init :: proc() -> World {
 		nav_grids_2d = make(map[Entity]NavGrid2D),
 		nav_agents_2d = make(map[Entity]NavAgent2D),
 	}
+	ensure_navigation_3d(&world)
+	return world
 }
 
 // destroy releases all World-owned containers and native state. It is safe to

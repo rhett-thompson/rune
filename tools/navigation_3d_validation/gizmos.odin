@@ -41,7 +41,7 @@ validate_navmesh_gizmos :: proc() {
 	target := rl.LoadRenderTexture(240,240)
 	defer rl.UnloadRenderTexture(target)
 	background := rl.Color{80,80,80,255}
-	assert(os.make_directory_all("build/captures") == nil)
+	assert(os.make_directory_all("build/captures") == nil || os.is_dir("build/captures"))
 	for pass in 0..<5 {
 		settings := gizmos.Settings{navmeshes=true,navmesh_entity="navigation"}
 		if pass == 0 {settings.navmeshes=false}

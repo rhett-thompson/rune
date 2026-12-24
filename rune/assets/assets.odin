@@ -3,6 +3,7 @@ package assets
 import "core:c"
 import "core:encoding/json"
 import "core:hash"
+import "core:mem"
 import "core:os"
 import "core:path/filepath"
 import core_slice "core:slice"
@@ -116,26 +117,46 @@ Asset_Manager :: struct {
 init :: proc(root: string) -> Asset_Manager {
 	missing_image := rl.GenImageColor(2, 2, rl.MAGENTA)
 	defer rl.UnloadImage(missing_image)
+	result := init_manager(root)
+	result.missing_texture = rl.LoadTextureFromImage(missing_image)
+	return result
+}
+
+@(private)
+init_manager :: proc(root: string) -> Asset_Manager {
 	result := Asset_Manager {
 		textures                 = make(map[string]Texture_Asset),
 		models                   = make(map[string]Model_Asset),
+		navmeshes                = make(map[string]NavMesh_Asset),
 		skyboxes = make(map[string]Skybox_Asset),
 		terrains = make(map[string]Terrain_Asset),
 		fonts                    = make(map[Font_Key]Font_Asset),
 		materials                = make(map[string]Material_Asset),
 		material_previews        = make(map[string]Material_Data),
 		animations               = make(map[string]Animation_Asset),
+		model_events             = make(map[string]Model_Events_Asset),
+		model_materials          = make(map[string]Model_Materials_Asset),
 		tilesets                 = make(map[string]Tileset_Asset),
 		generated_orm_textures   = make(map[u64]Texture_Asset),
 		material_texture_watches = make(map[string]i64),
+		material_file_versions   = make(map[string]u64),
+		material_dependencies    = make(map[string]Material_Dependency_State),
 		material_revision        = 1,
 		missing_textures         = make(map[string]i64),
-		missing_texture          = rl.LoadTextureFromImage(missing_image),
 		diagnostics              = init_diagnostic_log(),
 		retained_paths           = make(map[string]string),
 	}
 	result.root = retain_path(&result, root)
 	return result
+}
+
+// The path table and its dependent caches share the manager's lifetime.
+// A map can compare nil before its first insert while already having an
+// allocator. A zero-initialized manager adopts its first path's allocator.
+@(private)
+manager_allocator :: proc(manager: ^Asset_Manager) -> mem.Allocator {
+	owner := manager.retained_paths.allocator
+	return owner if owner.procedure != nil else context.allocator
 }
 
 font :: proc(
@@ -268,6 +289,7 @@ authored_material_data :: proc(manager: ^Asset_Manager, path: string) -> (Materi
 		if material_path_revision(manager,path)==0 {update_material_path_dependencies(manager,path,asset.data)}
 		return asset.data, true
 	}
+	context.allocator = manager_allocator(manager)
 	full_path := resolve_path(manager, path)
 	data, loaded := load_material_data(full_path)
 	if !loaded {
@@ -708,6 +730,7 @@ refresh_fonts :: proc(manager: ^Asset_Manager) {
 
 refresh_materials :: proc(manager: ^Asset_Manager) {
 	if manager == nil {return}
+	context.allocator = manager_allocator(manager)
 	materials_changed := false
 	if refresh_model_materials(manager) {materials_changed = true}
 	for path, asset in manager.materials {
@@ -823,18 +846,19 @@ hash_value :: proc(seed: u64, value: $T) -> u64 {
 retain_path :: proc(manager: ^Asset_Manager, path: string) -> string {
 	if len(path) == 0 {return ""}
 	if owned, found := manager.retained_paths[path]; found {return owned}
-	owned, _ := strings.clone(path)
+	owned, _ := strings.clone(path, manager_allocator(manager))
 	manager.retained_paths[owned] = owned
 	return owned
 }
 
 destroy_retained_paths :: proc(manager: ^Asset_Manager) {
+	owner := manager_allocator(manager)
 	paths := make([dynamic]string)
 	defer delete(paths)
 	for path in manager.retained_paths {append(&paths, path)}
 	delete(manager.retained_paths)
 	manager.retained_paths = nil
-	for path in paths {delete(path)}
+	for path in paths {delete(path, owner)}
 }
 
 resolve_path :: proc(manager: ^Asset_Manager, path: string) -> string {
@@ -1157,18 +1181,6 @@ shutdown :: proc(manager: ^Asset_Manager) {
 	for _, asset in manager.fonts {
 		rl.UnloadFont(asset.font)
 	}
-	for _, asset in manager.materials {
-		data := asset.data
-		destroy_material_data(&data)
-	}
-	for _, preview in manager.material_previews {
-		data := preview
-		destroy_material_data(&data)
-	}
-	for _, asset in manager.animations {
-		data := asset.data
-		destroy_animation_data(&data)
-	}
 	for _, asset in manager.tilesets {
 		data := asset.data
 		destroy_tileset_data(&data)
@@ -1184,19 +1196,29 @@ shutdown :: proc(manager: ^Asset_Manager) {
 	delete(manager.shadow_profiles)
 	delete(manager.skyboxes)
 	delete(manager.fonts)
+	delete(manager.tilesets)
+	delete(manager.material_texture_watches)
+	delete(manager.missing_textures)
+
+	// Unlike their maps, the owned strings and slices need the allocator
+	// that created them even if shutdown runs under a different context.
+	context.allocator = manager_allocator(manager)
+	for _, &asset in manager.materials {destroy_material_data(&asset.data)}
 	delete(manager.materials)
+	for _, &asset in manager.animations {destroy_animation_data(&asset.data)}
+	delete(manager.animations)
+	for _, preview in manager.material_previews {
+		data := preview
+		destroy_material_data(&data)
+	}
 	delete(manager.material_previews)
 	for _, cached in manager.model_materials {
 		destroy_model_material_paths(cached.materials)
 		destroy_model_material_paths(cached.meshes)
 	}
 	delete(manager.model_materials)
-	delete(manager.animations)
 	for _, &cached in manager.model_events {destroy_model_events_data(&cached.data)}
 	delete(manager.model_events)
-	delete(manager.tilesets)
-	delete(manager.material_texture_watches)
-	delete(manager.missing_textures)
 	destroy_diagnostic_log(&manager.diagnostics)
 	destroy_retained_paths(manager)
 	manager^ = {}

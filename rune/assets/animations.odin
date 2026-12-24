@@ -80,6 +80,7 @@ animation :: proc(manager: ^Asset_Manager, path: string) -> (Animation_Data, u64
 	if asset, found := manager.animations[path]; found {
 		return asset.data, asset.revision, true
 	}
+	context.allocator = manager_allocator(manager)
 	full_path := resolve_path(manager, path)
 	data, loaded := load_animation_data(full_path)
 	if !loaded {
@@ -195,6 +196,7 @@ load_animation_data :: proc(full_path: string) -> (Animation_Data, bool) {
 
 refresh_animations :: proc(manager: ^Asset_Manager) {
 	if manager == nil {return}
+	context.allocator = manager_allocator(manager)
 	refresh_model_events(manager)
 	for path, asset in manager.animations {
 		current_time := reload_stamp(manager, path, asset.modified_time)

@@ -79,30 +79,43 @@ Navigation_Runtime_3D :: struct {
 	revision:u64,
 }
 ensure_navigation_3d :: proc(world:^World) {
-	if world.navigation_3d.meshes==nil {world.navigation_3d.meshes=make(map[Entity]Nav_Mesh_Runtime_3D)}
-	if world.navigation_3d.agents==nil {world.navigation_3d.agents=make(map[Entity]Nav_Agent_Runtime_3D)}
+	// A map made without a capacity still compares nil until its first insert.
+	// Capture the World allocator once, leaving both cell arrays lazy.
+	if world.navigation_3d.meshes.allocator.procedure == nil {
+		world.navigation_3d.meshes = make(map[Entity]Nav_Mesh_Runtime_3D)
+	}
+	if world.navigation_3d.agents.allocator.procedure == nil {
+		world.navigation_3d.agents = make(map[Entity]Nav_Agent_Runtime_3D)
+	}
 }
 remove_navigation_agent_3d :: proc(world:^World,entity:Entity) {
 	if runtime,found:=world.navigation_3d.agents[entity]; found {
+		context.allocator = world.navigation_3d.agents.allocator
 		character_controller_3d_move(world,entity,{})
 		navigation.destroy_path_3d(&runtime.path); delete_key(&world.navigation_3d.agents,entity)
 	}
 }
 remove_navigation_mesh_3d :: proc(world:^World,entity:Entity) {
 	if runtime,found:=world.navigation_3d.meshes[entity]; found {
-		destroy_navigation_preparations_3d(&runtime)
-		if !runtime.borrowed {navigation.destroy_mesh_3d(&runtime.mesh)}
-		delete(runtime.source); delete_key(&world.navigation_3d.meshes,entity)
+		context.allocator = world.navigation_3d.meshes.allocator
+		destroy_navigation_surface_3d(&runtime)
+		delete_key(&world.navigation_3d.meshes,entity)
 	}
 }
+@(private)
+destroy_navigation_surface_3d :: proc(runtime: ^Nav_Mesh_Runtime_3D) {
+	destroy_navigation_preparations_3d(runtime)
+	if !runtime.borrowed {navigation.destroy_mesh_3d(&runtime.mesh)}
+	delete(runtime.source)
+}
 destroy_navigation_3d :: proc(world:^World) {
+	context.allocator = world.navigation_3d.agents.allocator
 	for _,&runtime in world.navigation_3d.agents {navigation.destroy_path_3d(&runtime.path)}
-	for _,&runtime in world.navigation_3d.meshes {
-		destroy_navigation_preparations_3d(&runtime)
-		if !runtime.borrowed {navigation.destroy_mesh_3d(&runtime.mesh)}
-		delete(runtime.source)
-	}
+	context.allocator = world.navigation_3d.meshes.allocator
+	for _,&runtime in world.navigation_3d.meshes {destroy_navigation_surface_3d(&runtime)}
 	delete(world.navigation_3d.agents); delete(world.navigation_3d.meshes); world.navigation_3d={}
+	// The World can be reused after an explicit navigation teardown.
+	ensure_navigation_3d(world)
 }
 
 // Borrows a mesh built by navigation's mesh builder/baker. Its owner must keep
@@ -112,7 +125,6 @@ set_navigation_mesh_3d :: proc(world:^World,entity:Entity,mesh:navigation.Mesh_3
 	config,found:=get(world,entity,NavMesh3D)
 	if !found || !config.runtime || !is_alive(world,entity) || len(mesh.vertices)<3 || len(mesh.triangles)==0 {return false}
 	if !finite_nonnegative(mesh.agent_radius) || !finite_nonnegative(mesh.agent_height) || mesh.agent_height<=0 {return false}
-	ensure_navigation_3d(world)
 	remove_navigation_mesh_3d(world,entity)
 	world.navigation_3d.revision+=1
 	world.navigation_3d.meshes[entity]={mesh=mesh,revision=world.navigation_3d.revision,borrowed=true}
@@ -136,9 +148,9 @@ sync_navigation_3d :: proc(world:^World,manager:^assets.Asset_Manager) {
 		if config.runtime {continue}
 		mesh,revision,loaded:=assets.navmesh_data(manager,config.asset)
 		if !loaded {continue}
-		ensure_navigation_3d(world)
 		old,found:=world.navigation_3d.meshes[entity]
 		if found && !old.borrowed && old.source==config.asset && old.asset_revision==revision {continue}
+		context.allocator = world.navigation_3d.meshes.allocator
 		copy_mesh:=navigation.Mesh_3D{agent_radius=mesh.agent_radius,agent_height=mesh.agent_height,
 			vertices=make([][3]f32,len(mesh.vertices)),triangles=make([]navigation.Triangle_3D,len(mesh.triangles))}
 		copy(copy_mesh.vertices,mesh.vertices); copy(copy_mesh.triangles,mesh.triangles)
@@ -187,7 +199,7 @@ navigation_clearance_preparation_3d :: proc(world:^World,mesh_entity:Entity,mesh
 		if navigation.clearance_preparation_matches_3d(preparation,mesh,options,triangle) {return preparation}
 	}
 	if runtime.clearance_preparation_count>=len(runtime.clearance_preparations) {return nil}
-	preparation:=navigation.create_clearance_preparation_3d(mesh^,options,triangle)
+	preparation:=navigation.create_clearance_preparation_3d(mesh^,options,triangle,world.navigation_3d.meshes.allocator)
 	if preparation==nil {return nil}
 	runtime.clearance_preparations[runtime.clearance_preparation_count]=preparation
 	runtime.clearance_preparation_count+=1
@@ -220,9 +232,9 @@ find_navigation_path_3d :: proc(world:^World,mesh_entity:Entity,start,goal:[3]f3
 }
 set_navigation_target_3d :: proc(world:^World,entity:Entity,target:[3]f32) -> bool {
 	if !is_alive(world,entity) || !has_component_data(world,entity,"NavAgent3D") || !navigation.finite_point_3d(target) {return false}
-	ensure_navigation_3d(world)
 	runtime:=world.navigation_3d.agents[entity]
 	if runtime.state.has_target && runtime.state.target==target {return true}
+	context.allocator = world.navigation_3d.agents.allocator
 	navigation.destroy_path_3d(&runtime.path)
 	runtime.state=Nav_Agent_State_3D{status=.Pending,has_target=true,target=target}
 	runtime.repath_remaining=0; runtime.revision=0

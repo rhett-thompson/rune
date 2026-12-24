@@ -113,6 +113,12 @@ agents, before subtracting `stopping_distance`. Paths are borrowed until the nex
 navigation update, target change, component removal, or world destruction.
 Copy them if they must outlive that boundary. Do not modify their storage.
 
+The allocator active at `ecs.init()` must outlive the World. It owns both
+navigation maps, agent paths, cached clearance preparations, and the World's
+copies of asset meshes. Changing `context.allocator` for a command or a fixed
+step does not transfer those allocations to frame scratch. Runtime mesh
+bindings still borrow the caller's arrays.
+
 | Agent status | Meaning |
 | --- | --- |
 | `Idle` | No target. |
@@ -488,8 +494,11 @@ if ready {
 }
 ```
 
-`find_path_3d` accepts `Path_Options_3D` and an optional allocator. Returned arrays
-are owned by the caller. Failed queries have no path and distinguish invalid input,
+`find_path_3d` accepts `Path_Options_3D` and an optional allocator. Both this
+function and `ecs.find_navigation_path_3d` return caller-owned arrays.
+Use the result allocator as `context.allocator` when calling
+`navigation.destroy_path_3d`, or reclaim arena-backed results with their arena.
+Failed queries have no path and distinguish invalid input,
 start/goal off mesh, insufficient clearance, and unreachable destinations. No partial
 path is reported as complete.
 

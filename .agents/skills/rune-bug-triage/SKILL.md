@@ -18,7 +18,8 @@ For heightmap edit stalls or chunk seam regressions, see the terrain notes in
 [dependency-pitfalls.md](references/dependency-pitfalls.md#terrain-height-edits-and-collision-seams).
 For layer weights or surface-filtered details, see
 [terrain layer weights and painted details](references/dependency-pitfalls.md#terrain-layer-weights-and-painted-details).
-For navmesh baking, simplification, path detours, or agent-radius differences,
+For disappearing agent targets, frame allocator changes, navmesh baking,
+simplification, path detours, or agent-radius differences,
 read [navigation-pitfalls.md](references/navigation-pitfalls.md). Distinguish the
 standalone baker's warned omission of unregistered components from strict normal
 scene loading and from game-generated geometry that needs a game-side bake.
@@ -37,6 +38,10 @@ installed personal copy synchronized when updating this package.
   repro from a reachable failure in Rune's normal pipeline or custom project code.
 - Read the assertion's predicate. Its message often describes the expected
   behavior, and must not be interpreted as what actually happened.
+- For persistent map corruption, check the stored allocator before first
+  insertion and after a caller allocator change. Include nested strings and
+  slices in allocation and cleanup checks. See
+  [frame arena reuse](references/navigation-pitfalls.md#frame-arena-reuse).
 - Read `toolchain.json` and the installed vendor bindings. Confirm the actual
   linked library, platform backend, and compile-time defines. Matching headers
   and source revisions do not establish that a bundled native artifact matches.

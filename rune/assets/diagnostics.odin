@@ -109,7 +109,9 @@ format_diagnostic :: proc(diagnostic: Diagnostic) -> string {
 }
 
 report_failure :: proc(manager: ^Asset_Manager, diagnostic: Diagnostic) {
-	if manager == nil || !record_failure(&manager.diagnostics, diagnostic) {return}
+	if manager == nil {return}
+	context.allocator = manager_allocator(manager)
+	if !record_failure(&manager.diagnostics, diagnostic) {return}
 	message := format_diagnostic(diagnostic)
 	defer delete(message)
 	fmt.eprintln(message)
@@ -117,11 +119,13 @@ report_failure :: proc(manager: ^Asset_Manager, diagnostic: Diagnostic) {
 
 resolve_asset_failure :: proc(manager: ^Asset_Manager, source_path, field, asset_path: string) {
 	if manager == nil {return}
+	context.allocator = manager_allocator(manager)
 	resolve_failure(&manager.diagnostics, source_path, field, asset_path)
 }
 
 resolve_asset_path_failures :: proc(manager: ^Asset_Manager, asset_path: string) {
 	if manager == nil || len(manager.diagnostics.reported) == 0 {return}
+	context.allocator = manager_allocator(manager)
 	suffix := fmt.aprintf("\x1f%s", asset_path)
 	defer delete(suffix)
 	matching_keys := make([dynamic]string)
@@ -142,6 +146,7 @@ pending_diagnostics :: proc(manager: ^Asset_Manager) -> []Diagnostic {
 
 clear_pending_diagnostics :: proc(manager: ^Asset_Manager) {
 	if manager == nil {return}
+	context.allocator = manager_allocator(manager)
 	clear_pending(&manager.diagnostics)
 }
 

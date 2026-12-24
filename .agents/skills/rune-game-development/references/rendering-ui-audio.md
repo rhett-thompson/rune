@@ -517,6 +517,13 @@ Set the strength back to zero when temporary feedback expires. See
 
 ## Live material authoring
 
+Keep the allocator used by `assets.init` alive through `assets.shutdown`.
+The manager owns preview and authored material strings, model sidecars,
+animation markers, and cached navmeshes across frame resets. Reacquire
+borrowed values after cache replacement. For partial managers in headless
+tools, initialize `retained_paths` with the intended owner before loading
+anything. See `docs/assets.md` and `rune/assets/assets.odin`.
+
 For live material authoring, `assets.set_material_preview(manager, path, data)`
 owns a deep copy and updates that path's dependencies plus the aggregate instance
 revision. All uses of the same path share the preview. Getters return

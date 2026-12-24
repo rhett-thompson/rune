@@ -37,6 +37,9 @@ Navigation_Path_Batch_3D :: struct {
 // this thread; workers read stable geometry/preparation and write their own path.
 update_navigation_3d :: proc(world: ^World, dt: f32, pool: ^jobs.Pool = nil) {
 	if world == nil || !finite_nonnegative(dt) || dt <= 0 || len(world.navigation_3d.agents) == 0 {return}
+	// Retained paths use the same owner for serial results, worker copies and
+	// replacement. Frame scratch remains on context.temp_allocator.
+	context.allocator = world.navigation_3d.agents.allocator
 	entities := make([]Entity, len(world.navigation_3d.agents), context.temp_allocator)
 	entity_index := 0
 	for entity in world.navigation_3d.agents {entities[entity_index] = entity; entity_index += 1}
@@ -98,7 +101,7 @@ update_navigation_3d :: proc(world: ^World, dt: f32, pool: ^jobs.Pool = nil) {
 	parallel := pool != nil && len(requests) >= Navigation_Parallel_Query_Minimum_3D
 	batch := Navigation_Path_Batch_3D{requests=requests[:], result_allocator=context.allocator}
 	if parallel {
-		// The caller's allocator may be a non-thread-safe arena. Only final
+		// The World's allocator may be a non-thread-safe arena. Only final
 		// path buffers cross the barrier; rehome them on the owner thread below.
 		batch.result_allocator = core_runtime.default_context().allocator
 		jobs.parallel_for(pool, len(requests), navigation_query_job_3d, &batch)

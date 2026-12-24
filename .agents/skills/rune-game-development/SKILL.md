@@ -130,6 +130,11 @@ For model-wide slot or mesh material defaults, use the sidecar described in
 - Use `navigation.find_first_path_3d` for preference-ordered destinations.
   Release its returned path with `navigation.destroy_path_3d`; see the subsystem
   reference for shared query work and ownership.
+- Initialize Worlds and asset managers with allocators that outlive them.
+  Agent paths belong to the World. Direct path queries return caller-owned
+  buffers. See [navigation ownership](references/subsystems-and-ownership.md)
+  and [asset lifetimes](references/rendering-ui-audio.md#live-material-authoring)
+  before keeping data across frames.
 - Author scene/prefab/input JSON against the game's schemas. Verify omitted-field
   defaults with Rune's decoder/default helpers. Use typed ECS setters/adders and
   supported named-instance APIs so validation, ownership, change tracking, and

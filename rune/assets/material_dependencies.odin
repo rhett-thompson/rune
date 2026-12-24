@@ -21,8 +21,6 @@ material_dependency_paths :: proc(data: Material_Data) -> [9]string {
 
 watch_material_source :: proc(manager: ^Asset_Manager, path: string) {
 	if manager == nil || path == "" {return}
-	if manager.material_texture_watches == nil {manager.material_texture_watches=make(map[string]i64)}
-	if manager.material_file_versions == nil {manager.material_file_versions=make(map[string]u64)}
 	if _,found:=manager.material_texture_watches[path]; !found {
 		owned:=retain_path(manager,path)
 		manager.material_texture_watches[owned]=modified_time(resolve_path(manager,path))
@@ -58,7 +56,6 @@ material_path_revision :: proc(manager: ^Asset_Manager, path: string) -> u64 {
 update_material_path_dependencies :: proc(manager: ^Asset_Manager, path: string, data: Material_Data) {
 	if manager==nil || path=="" {return}
 	watch_material_textures(manager,data)
-	if manager.material_dependencies==nil {manager.material_dependencies=make(map[string]Material_Dependency_State)}
 	state:=manager.material_dependencies[path]
 	signature:=material_data_signature(data)
 	paths:=material_dependency_paths(data)
@@ -92,7 +89,6 @@ material_dependency_source_changed :: proc(manager: ^Asset_Manager, path: string
 	if !watched || (!force && previous==stamp) {return false}
 	manager.material_texture_watches[path]=stamp
 	version:=manager.material_file_versions[path]+1; if version==0 {version=1}
-	if manager.material_file_versions==nil {manager.material_file_versions=make(map[string]u64)}
 	manager.material_file_versions[retain_path(manager,path)]=version
 	for material,entry in manager.material_dependencies {
 		state:=entry

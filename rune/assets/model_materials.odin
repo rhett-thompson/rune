@@ -25,6 +25,7 @@ Model_Material_Defaults :: struct {
 model_material_defaults :: proc(manager: ^Asset_Manager, model: string) -> Model_Material_Defaults {
 	if manager == nil || model == "" {return {}}
 	if cached, found := manager.model_materials[model]; found {return {cached.materials, cached.meshes}}
+	context.allocator = manager_allocator(manager)
 	sidecar := fmt.aprintf("%s.materials.json", model)
 	defer delete(sidecar)
 	path := retain_path(manager, sidecar)
@@ -40,7 +41,6 @@ model_material_defaults :: proc(manager: ^Asset_Manager, model: string) -> Model
 				field = "$", asset_path = path, detail = "invalid model material defaults"})
 		}
 	}
-	if manager.model_materials == nil {manager.model_materials = make(map[string]Model_Materials_Asset)}
 	manager.model_materials[retain_path(manager, model)] = {
 		sidecar_path=path, materials=defaults.materials, meshes=defaults.meshes, modified_time=modified,
 	}

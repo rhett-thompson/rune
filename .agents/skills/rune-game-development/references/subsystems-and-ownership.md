@@ -25,8 +25,16 @@ to influence route selection. See `docs/navigation-3d.md`.
 Use `navigation.find_first_path_3d` for a preference-ordered set of destinations
 on a read-only mesh. It returns the first complete path and its goal index.
 Agents within the baked radius share a start projection and skip disconnected
-goals before pathfinding. Release the caller-owned path with
-`navigation.destroy_path_3d`.
+goals before pathfinding. Call `navigation.destroy_path_3d` while the
+allocator that owns the returned path is active.
+
+`ecs.init()` binds navigation maps, agent paths, asset mesh copies, and
+clearance preparations to the World allocator. A target can be set or changed
+while a command uses frame scratch. The path in `ecs.get_navigation_state_3d`
+is borrowed until the next update, target change, removal, or teardown.
+`ecs.find_navigation_path_3d` can populate the same cache while returning a
+separate path owned by the caller's chosen allocator. See
+`rune/ecs/navigation_3d.odin` and `docs/navigation-3d.md`.
 
 Opt-in project `jobs.worker_count` enables the engine CPU pool. Navigation uses
 it only for at least four due agent paths in a fixed step: the owning thread

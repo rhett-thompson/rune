@@ -5,6 +5,18 @@ and related CPU data. Keep asset-manager access and graphics work on the owning
 game thread. Cached GPU handles are borrowed and can change after a successful
 reload; reacquire them through the manager when needed.
 
+Create the manager with a persistent `context.allocator` and keep it alive
+through `assets.shutdown`. Material previews and definitions, model material
+defaults, model event markers, sprite animations, and navmeshes use the
+manager's allocator for retained data across loads, edits, and reloads. Their
+getters return borrowed data. Copy anything needed across replacement,
+preview removal, or shutdown. Standalone loaders such as
+`assets.load_model_events_data` still return caller-owned data.
+
+Headless tools that assemble a partial `assets.Asset_Manager` should initialize
+`retained_paths = make(map[string]string, owner)` with a persistent allocator.
+Otherwise a zero-value path table takes its allocator from the first insertion.
+
 For explicit names such as `model.door`, use the optional
 [`rune:assetcatalog` lookup](assetcatalog.md), then pass its returned path to the
 existing loader. It does not change the asset manager or authored JSON.

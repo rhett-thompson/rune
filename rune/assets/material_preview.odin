@@ -11,8 +11,8 @@ set_material_preview :: proc(manager: ^Asset_Manager, path: string, data: Materi
 	if previous, found := manager.material_previews[path]; found {
 		if material_data_signature(previous) == material_data_signature(data) {return true}
 	}
+	context.allocator = manager_allocator(manager)
 	owned := clone_material_data(data)
-	if manager.material_previews == nil {manager.material_previews = make(map[string]Material_Data)}
 	owned_path := retain_path(manager, path)
 	if previous, found := manager.material_previews[path]; found {
 		destroy_material_data(&previous)
@@ -35,6 +35,7 @@ clear_material_preview :: proc(manager: ^Asset_Manager, path: string) -> bool {
 	if manager == nil {return false}
 	preview, found := manager.material_previews[path]
 	if !found {return false}
+	context.allocator = manager_allocator(manager)
 	delete_key(&manager.material_previews, path)
 	destroy_material_data(&preview)
 	material_preview_changed(manager,path)
@@ -43,6 +44,7 @@ clear_material_preview :: proc(manager: ^Asset_Manager, path: string) -> bool {
 
 clear_material_previews :: proc(manager: ^Asset_Manager) {
 	if manager == nil || len(manager.material_previews) == 0 {return}
+	context.allocator = manager_allocator(manager)
 	paths:=make([dynamic]string);defer delete(paths)
 	for path, preview in manager.material_previews {
 		append(&paths,path)

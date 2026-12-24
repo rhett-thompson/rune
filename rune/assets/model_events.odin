@@ -87,13 +87,13 @@ destroy_model_events_data :: proc(data: ^Model_Events_Data) {
 model_events :: proc(manager: ^Asset_Manager, path: string) -> (Model_Events_Data, u64, bool) {
 	if manager == nil || path == "" {return {}, 0, false}
 	if cached, found := manager.model_events[path]; found {return cached.data, cached.revision, true}
+	context.allocator = manager_allocator(manager)
 	full_path := resolve_path(manager, path)
 	data, error := load_model_events_data(full_path)
 	if error != "" {
 		report_failure(manager, {kind = .Animation, operation = .Load, source_path = path, field = "ModelAnimator.events", asset_path = path, detail = error})
 		return {}, 0, false
 	}
-	if manager.model_events == nil {manager.model_events = make(map[string]Model_Events_Asset)}
 	manager.model_events[retain_path(manager, path)] = {data, modified_time(full_path), 1}
 	resolve_asset_failure(manager, path, "ModelAnimator.events", path)
 	return data, 1, true
@@ -101,6 +101,7 @@ model_events :: proc(manager: ^Asset_Manager, path: string) -> (Model_Events_Dat
 
 refresh_model_events :: proc(manager: ^Asset_Manager) {
 	if manager == nil {return}
+	context.allocator = manager_allocator(manager)
 	for path, &cached in manager.model_events {
 		modified := reload_stamp(manager, path, cached.modified_time)
 		if modified == cached.modified_time {continue}

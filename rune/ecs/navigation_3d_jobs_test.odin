@@ -138,6 +138,56 @@ navigation_jobs_match_serial_paths_and_mutations_with_private_main_arena :: proc
 }
 
 @(test)
+navigation_retained_paths_use_world_allocator_across_caller_changes :: proc(t: ^testing.T) {
+	lock_native_physics_test(); defer unlock_native_physics_test()
+	pool := jobs.create(2, 1); if !testing.expect(t, pool != nil) {return}; defer jobs.destroy(pool)
+	frame: mem.Dynamic_Arena
+	mem.dynamic_arena_init(&frame); defer mem.dynamic_arena_destroy(&frame)
+	tracker: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&tracker, context.allocator); defer mem.tracking_allocator_destroy(&tracker)
+	{
+		context.allocator = mem.tracking_allocator(&tracker)
+		f := navigation_jobs_fixture_3d(); defer navigation_jobs_fixture_destroy_3d(&f)
+		w, agent := &f.world, f.agents[0]
+		context.temp_allocator = mem.dynamic_arena_allocator(&frame)
+		{
+			context.allocator = context.temp_allocator
+			path := find_navigation_path_3d(w, f.surface, {1,0,1}, {2,0,2})
+			preparation := w.navigation_3d.meshes[f.surface].clearance_preparations[0]
+			testing.expect(t, rawptr(preparation) in tracker.allocation_map, "lazy clearance preparation belongs to the World")
+			testing.expect(t, path.status == .Complete && rawptr(raw_data(path.points)) not_in tracker.allocation_map &&
+				rawptr(raw_data(path.triangles)) not_in tracker.allocation_map, "standalone query results belong to the caller")
+			navigation.destroy_path_3d(&path)
+		}
+		update_navigation_3d(w, 1.0/60)
+		old := w.navigation_3d.agents[agent].path
+		points, triangles := rawptr(raw_data(old.points)), rawptr(raw_data(old.triangles))
+		assert(old.status == .Complete && points in tracker.allocation_map && triangles in tracker.allocation_map)
+		{
+			context.allocator = context.temp_allocator
+			assert(set_navigation_target_3d(w, agent, {10,0,2}))
+			testing.expect(t, points not_in tracker.allocation_map && triangles not_in tracker.allocation_map,
+				"retargeting frees both previous path arrays")
+			assert(stop_navigation_3d(w, f.agents[1]))
+			for workers in ([2]^jobs.Pool{nil, pool}) {
+				// All remaining agents are due to repath in each step.
+				update_navigation_3d(w, 0.05, workers)
+				path := w.navigation_3d.agents[agent].path
+				testing.expect(t, path.status == .Complete && rawptr(raw_data(path.points)) in tracker.allocation_map &&
+					rawptr(raw_data(path.triangles)) in tracker.allocation_map, "serial and worker results use the World allocator")
+			}
+			destroy_navigation_3d(w)
+			// Resetting only navigation leaves the World available for reuse.
+			assert(set_navigation_mesh_3d(w, f.surface, f.mesh))
+			assert(set_navigation_target_3d(w, agent, {10,0,3}))
+			testing.expect(t, w.navigation_3d.meshes.allocator == mem.tracking_allocator(&tracker) &&
+				w.navigation_3d.agents.allocator == mem.tracking_allocator(&tracker))
+		}
+	}
+	testing.expect(t, len(tracker.allocation_map) == 0, "stop, repath and teardown release all retained navigation storage")
+}
+
+@(test)
 navigation_jobs_controller_motion_matches_serial_fixed_steps :: proc(t: ^testing.T) {
 	lock_native_physics_test(); defer unlock_native_physics_test()
 	pool := jobs.create(2, 1); if !testing.expect(t, pool != nil) {return}; defer jobs.destroy(pool)

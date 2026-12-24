@@ -1,7 +1,34 @@
-# Navigation bake and route-quality pitfalls
+# Navigation ownership, bake and route-quality pitfalls
 
 Paths are relative to the Rune checkout. Recheck current source before applying
 historical observations below.
+
+## Frame arena reuse
+
+On Odin `dev-2026-10-nightly:84bc3fc`, `make(map[K]V)` stores the allocator
+before allocating cells, and that map can still compare nil. Recreating it
+under a different `context.allocator` can put the first insertion in a frame
+arena. A capacity hint still captures the first caller's allocator. Compare
+the stored allocator before resetting scratch. If the agent count and keys
+disagree, investigate ownership before changing the update loop's bounds.
+
+`rune/ecs/world.odin` initializes the maps. `rune/ecs/navigation_3d.odin` and
+`rune/ecs/navigation_3d_jobs.odin` use the World allocator for agent paths, mesh copies,
+and cached clearance. Check both binding orders, serial and pooled updates,
+and cleanup after switching allocators in `rune/ecs/navigation_3d_runtime_test.odin`
+and `rune/ecs/navigation_3d_jobs_test.odin`. For previews, event markers, and
+model defaults, check retained keys, nested values, reloads and diagnostics
+in `rune/assets/cache_allocator_test.odin`. See `docs/assets.md` for partial
+manager initialization.
+
+With the pinned compiler, the serial ECS, navigation and asset tests passed
+with tracking on Windows AMD64/MSVC and Ubuntu 24.04.2 AMD64 under WSL2.
+`tools/navigation_3d_validation --runtime` sets the first target under the
+scene loop's frame allocator and verifies arrival after resets. This passed
+on GLFW/Win32 with OpenGL 3.3 and on Xvfb with Mesa llvmpipe OpenGL 4.5.
+The validator caps frame rate so unpaced hidden windows allow enough
+simulation time. These checks cover the tested caches and navigation paths,
+without establishing general frame-allocator safety for other engine APIs.
 
 ## Standalone baker and game-defined components
 
