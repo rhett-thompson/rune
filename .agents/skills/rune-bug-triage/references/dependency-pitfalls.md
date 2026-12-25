@@ -539,6 +539,19 @@ rejecting unrelated tracked or untracked changes. `--check` accepts pristine or
 already prepared input without applying the patch; passing it alone does not
 make pristine input ready for manual builds. Run actual preparation when needed.
 
+## False color after grading
+
+When a saturated blue picks up red, compare the same view with contrast and
+saturation set to 1. Check the embedded output shader before changing materials.
+On Intel Arc graphics under Windows AMD64/OpenGL, a blue background at contrast
+1.1 and saturation 2 produced RGB (173, 173, 255) when the sRGB power received
+negative inputs. The fix in `third_party/r3d-shadows/output-color.patch` clips
+negative channels after grading. Rebuild both shader objects with
+`tools/build_r3d_shadows.bat --target All` and the pinned dependencies listed
+in `third_party/r3d-shadows/README.md`, then relink applications. The
+`tools/post_processing_validation --runtime` primary-color and black checks
+passed on that Windows setup. Linux was cross-compiled only.
+
 ## Full-resolution bloom
 
 `third_party/r3d-shadows/bloom-resolution.patch` keeps the existing half-size

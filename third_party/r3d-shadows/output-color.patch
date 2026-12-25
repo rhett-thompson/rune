@@ -1,0 +1,14 @@
+diff --git a/shaders/post/output.frag b/shaders/post/output.frag
+--- a/shaders/post/output.frag
++++ b/shaders/post/output.frag
+@@ -227,7 +227,9 @@ void main()
+ 
+     color = Tonemapping(color, uTonemap.exposure, uTonemap.white);
+     color = Adjustments(color, uBcs.brightness, uBcs.contrast, uBcs.saturation);
+-    color = LinearToSRGB(color);
++    // Grading may push a channel below zero. GLSL pow is undefined for
++    // negative bases, so clip before the fractional sRGB power.
++    color = LinearToSRGB(max(color, vec3(0.0)));
+ 
+     FragColor = vec4(Debanding(color), 1.0);
+ }

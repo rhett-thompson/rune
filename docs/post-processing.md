@@ -465,6 +465,11 @@ changing their relative bilateral weighting. See the
 
 ## Effects and validation
 
+On Windows and Linux AMD64, Rune clips negative color channels to zero after
+tone mapping and color grading, before sRGB conversion. This keeps saturated
+colors from gaining an unintended tint when contrast or saturation exceeds 1.
+The runtime validator checks primary colors and black at elevated settings.
+
 | Group | Controls |
 | --- | --- |
 | `anti_aliasing` | `disabled`, `fxaa`, `smaa`, `smaa_ultra`, `cmaa2` |

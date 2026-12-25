@@ -9,11 +9,18 @@ changes are in [stable-projection.patch](stable-projection.patch),
 [foreground-view.patch](foreground-view.patch),
 [depth-only.patch](depth-only.patch),
 [ambient-effects.patch](ambient-effects.patch),
-[bloom-resolution.patch](bloom-resolution.patch), and
-[output-antialiasing.patch](output-antialiasing.patch). Rune's bridge loads the included
+[bloom-resolution.patch](bloom-resolution.patch),
+[output-antialiasing.patch](output-antialiasing.patch), and
+[output-color.patch](output-color.patch). Rune's bridge loads the included
 objects on Windows AMD64 and Linux AMD64. They replace four members of the
 bundled native archive without modifying the r3d-odin submodule or its bindings.
 Other targets use the upstream renderer.
+
+The output shader clamps negative linear channels to zero after grading and
+before the fractional power in sRGB conversion. Contrast and saturation above
+one can push dark channels below zero. Passing those values to GLSL `pow`
+can add spurious color on some drivers. The runtime post-processing validator
+checks saturated primary colors and black through the actual output pass.
 
 Full-resolution bloom evaluates the existing highlight prefilter at each scene
 pixel. It retains the half-resolution mip chain and its filter offsets for the

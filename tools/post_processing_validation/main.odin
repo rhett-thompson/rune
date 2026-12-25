@@ -487,6 +487,7 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 		if pass==6 {assert(upper.r>150 && middle.r>150 && lower.r>150,"upper zero falloff must give uniform fog")}
 		if pass==7 {assert(upper.r==0 && middle.r==0 && lower.r==0,"zero-density upper fog must leave no shader chain")}
 	}
+	validate_color_output(&ctx, &w, e)
 	validate_grain_runtime(&ctx,&w,registry,e)
 	when bridge.PRE_TRANSPARENCY_SHADERS_SUPPORTED {
 		validate_bloom_resolution_runtime(&ctx, &w, registry, e)
@@ -495,6 +496,27 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 	}
 	validate_supersampling_runtime(&ctx, registry)
 	validate_cmaa2_runtime(&ctx, registry)
+}
+
+validate_color_output :: proc(ctx: ^bridge.Context, w: ^ecs.World, e: ecs.Entity) {
+	// Oversaturation drives the missing channels below zero. A fractional
+	// power of a negative value can turn those channels bright on some GPUs.
+	value := ecs.default_post_processing()
+	value.anti_aliasing = .disabled
+	value.color.saturation = 2
+	value.color.contrast = 1.1
+	assert(ecs.set(w, e, value))
+	for color in ([4]rl.Color{{0, 0, 255, 255}, {0, 255, 0, 255}, {255, 0, 0, 255}, rl.BLACK}) {
+		rl.BeginDrawing()
+		assert(bridge.draw_scene_ex(ctx, w, nil, {background_color = color}))
+		image := rl.LoadImageFromScreen()
+		rl.EndDrawing()
+		p := rl.GetImageColor(image, image.width / 2, image.height / 2)
+		rl.UnloadImage(image)
+		fmt.printf("Output grading: %v -> %v\n", color, p)
+		assert(abs(int(p.r) - int(color.r)) <= 2 && abs(int(p.g) - int(color.g)) <= 2 &&
+		       abs(int(p.b) - int(color.b)) <= 2, "color grading must clip negative channels to black")
+	}
 }
 
 grain_frame :: proc(ctx:^bridge.Context,w:^ecs.World) -> rl.Image {
