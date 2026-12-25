@@ -11,6 +11,7 @@ Static_Mesh :: struct {
 	query_mesh: ^b3.MeshData, // Lazy BVH of visible triangles; never installs collision.
 	revision: u64,
 	opacity: f32,
+	collision_only: bool, // Box3D owns the only geometry. No render or picking data.
 	occlusion_excluded: bool, // Bypass the renderer's CPU occlusion pass.
 	body_transform: Transform,
 	body_layers: u64,
@@ -21,10 +22,16 @@ Static_Mesh :: struct {
 // occlusion=false keeps the mesh out of CPU occlusion. Both inputs remain
 // caller-owned; invalid replacements are atomic.
 set_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, collision: ^geometry.Mesh = nil, collidable := true, occlusion := true) -> bool {
-	return install_static_mesh(world, entity, data, collision, collidable, occlusion, false)
+	return install_static_mesh(world, entity, data, collision, collidable, occlusion, .Copy)
 }
 
-// Move independently owned, persistent vertex/index buffers into the World.
+// Install a native collider without a CPU render copy, draw or GPU upload.
+// The caller retains the input mesh. This replaces any prior static mesh.
+set_static_collision_mesh :: proc(world: ^World, entity: Entity, collision: geometry.Mesh) -> bool {
+	return install_static_mesh(world, entity, collision, nil, true, false, .Collision_Only)
+}
+
+// Move independently owned, persistent vertex/index/UV buffers into the World.
 // Success zeros data; failure leaves it and the installed mesh unchanged.
 // Collision remains caller-owned and is copied by Box3D, including when it is data.
 set_static_mesh_owned :: proc(world: ^World, entity: Entity, data: ^geometry.Mesh, collision: ^geometry.Mesh = nil, collidable := true, occlusion := true) -> bool {
@@ -32,15 +39,19 @@ set_static_mesh_owned :: proc(world: ^World, entity: Entity, data: ^geometry.Mes
 	// Reject borrowed installed buffers before removal can invalidate them.
 	for _, state in world.static_meshes {
 		if raw_data(state.data.vertices) == raw_data(data.vertices) ||
-		   raw_data(state.data.indices) == raw_data(data.indices) {return false}
+		   raw_data(state.data.indices) == raw_data(data.indices) ||
+		   (raw_data(data.uvs) != nil && raw_data(state.data.uvs) == raw_data(data.uvs)) {return false}
 	}
-	if !install_static_mesh(world, entity, data^, collision, collidable, occlusion, true) {return false}
+	if !install_static_mesh(world, entity, data^, collision, collidable, occlusion, .Transfer) {return false}
 	data^ = {}
 	return true
 }
 
 @(private)
-install_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, collision: ^geometry.Mesh, collidable, occlusion, transfer: bool) -> bool {
+Static_Mesh_Storage :: enum {Copy, Transfer, Collision_Only}
+
+@(private)
+install_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, collision: ^geometry.Mesh, collidable, occlusion: bool, storage: Static_Mesh_Storage) -> bool {
 	if world == nil {return false}
 	if !is_alive(world,entity) || !geometry.valid(data) {return false}
 	if !collidable && collision!=nil {return false}
@@ -69,14 +80,21 @@ install_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, 
 		mesh = b3.CreateMesh({vertices=raw_data(vertices),indices=raw_data(indices),vertexCount=i32(len(vertices)),triangleCount=i32(len(indices)/3),identifyEdges=true,useMedianSplit=true},nil,0)
 		if mesh==nil {return false}
 	}
-	copy_data := data
-	if !transfer {
-		copy_data = {}
+	copy_data: geometry.Mesh
+	switch storage {
+	case .Copy:
+		context.allocator = world.static_meshes.allocator
 		append(&copy_data.vertices,..data.vertices[:]); append(&copy_data.indices,..data.indices[:])
+		if len(data.uvs)>0 {append(&copy_data.uvs,..data.uvs[:])}
+	case .Transfer:
+		copy_data = data
+	case .Collision_Only:
+		// The native mesh above has already copied the welded positions and indices.
 	}
 	remove_static_mesh(world,entity)
 	world.static_mesh_revision += 1
-	world.static_meshes[entity] = {data=copy_data,mesh=mesh,revision=world.static_mesh_revision,opacity=1,occlusion_excluded=!occlusion}
+	world.static_meshes[entity] = {data=copy_data,mesh=mesh,revision=world.static_mesh_revision,
+		opacity=1,occlusion_excluded=!occlusion,collision_only=storage==.Collision_Only}
 	if mesh != nil {world.physics_3d.needs_sync = true}
 	return true
 }
@@ -86,7 +104,7 @@ install_static_mesh :: proc(world: ^World, entity: Entity, data: geometry.Mesh, 
 set_static_mesh_opacity :: proc(world: ^World, entity: Entity, opacity: f32) -> bool {
 	if world==nil || !is_alive(world,entity) || !(opacity>=0 && opacity<=1) {return false}
 	state,found:=world.static_meshes[entity]
-	if !found {return false}
+	if !found || state.collision_only {return false}
 	state.opacity=opacity
 	world.static_meshes[entity]=state
 	return true
@@ -109,7 +127,7 @@ remove_static_mesh :: proc(world: ^World, entity: Entity) {
 static_mesh_query_acceleration :: proc(world:^World,entity:Entity) -> ^b3.MeshData {
 	if world==nil {return nil}
 	state,found:=world.static_meshes[entity]
-	if !found {return nil}
+	if !found || state.collision_only {return nil}
 	if state.query_mesh!=nil {return state.query_mesh}
 	vertices:=make([]b3.Vec3,len(state.data.vertices));defer delete(vertices)
 	indices:=make([]i32,len(state.data.indices));defer delete(indices)

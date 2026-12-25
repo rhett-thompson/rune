@@ -5,13 +5,23 @@ X-contiguous `[]u8` cells, dimensions, spacing, and origin. Zero is air; other
 values index a caller-provided RGBA palette. `fill_box` fills half-open bounds.
 `surface` emits outward triangles and greedily merges coplanar faces of the
 same color index. Solid/solid boundaries are omitted. The caller owns the
-returned `Mesh`; release it with `geometry.destroy_mesh`.
+returned `Mesh`. Release it with `geometry.destroy_mesh`, including any UVs.
+
+To supply texture coordinates, fill `Mesh.uvs` with one `[2]f32` pair per
+vertex, in vertex order. Split vertices at texture seams and where mirrored
+UV islands meet so each vertex has a single tangent frame. Coordinates can
+tile beyond 0 to 1. Each component must be finite and within -65504 to 65504
+because R3D packs the GPU coordinates into half floats. Leave the channel
+empty for planar projection. A full channel of zero pairs samples a single
+point.
 
 `geometry.encode_mesh(mesh)` returns owned `[]u8` and an error string;
 `geometry.decode_mesh(bytes)` returns an owned `Mesh` and an error string.
-An empty error means success. These functions use a portable RGMS v1 binary
+An empty error means success. Meshes without UVs preserve the RGMS v1 binary
 stream with explicit little-endian 32-bit position/normal components, RGBA
-colors, and triangle indices. A checksum catches payload corruption. Decoding
+colors, and triangle indices. Meshes with UVs use RGMS v2, which inserts two
+little-endian 32-bit floats per vertex between the vertex and index blocks.
+The decoder accepts both versions. A checksum catches payload corruption. Decoding
 checks version, exact length, count limits, finite coordinates, normals,
 indices, and degenerate triangles before returning data. Empty meshes are
 supported for optional collision or decoration channels. Delete encoded bytes
@@ -26,6 +36,8 @@ flat normals. Callers choose curves, spacing, layout, materials, and collision.
 Multiple calls append independent paths to one mesh. The function returns false
 without changing existing buffers for invalid/nonfinite inputs, consecutive
 duplicate points, reversals, collapsed or folded triangles, or mesh limits.
+It also rejects a destination with authored UVs. Append tubes before assigning
+UVs so every vertex has a coordinate.
 It accepts 2–65,536 points and 3–64 sides. Choose a radius small enough for the
 path's bends; open paths and gentle sampled curves work best.
 
@@ -65,7 +77,7 @@ simplified collision mesh and creates no physics body. Repeated queries reuse
 it; mesh replacement, removal, entity destruction, and World teardown release
 it. Use the setters to replace geometry rather than editing installed buffers.
 
-`ecs.set_static_mesh(world, entity, mesh)` copies validated vertex/index data
+`ecs.set_static_mesh(world, entity, mesh)` copies validated vertex, index and UV data
 and installs static triangle collision. An entity needs a `Transform` with
 positive scale and cannot also own Terrain, a native 3D collider/body, or a
 character controller. Positions are welded for Box3D edge identification;
@@ -77,11 +89,20 @@ without advancing simulation. Invalid mesh replacements retain the old data.
 
 Pass an optional fourth argument, `&collision_mesh`, to install simplified
 collision while retaining the original render mesh. Both meshes are validated
-before replacement. Render vertices/indices are copied into World storage;
+before replacement. Render vertices, indices and UVs use the World allocator.
 Box3D copies the collision geometry into its native mesh. The caller may edit or
 destroy either input after installation. Rays, overlaps, and character movement
 use the supplied collision surface, while the bridge draws the original mesh.
 Omitting this argument preserves the shared render/collision behavior.
+
+Use `ecs.set_static_collision_mesh(world, entity, mesh)` when another renderer
+already draws the surface. Box3D copies the collision geometry. The caller
+can release the input immediately. The static mesh retains no CPU render
+buffers, produces no GPU upload or draw, and contributes no triangles to
+rendered picks or occlusion. Physics queries and character movement still
+use the collider. A replacement releases the previous visible mesh from
+the GPU cache on the next scene draw. Use `ecs.set_static_mesh` to restore
+visible geometry or `ecs.remove_static_mesh` to remove the collider.
 
 Use `ecs.set_static_mesh(world, entity, mesh, collidable=false)` for render-only
 surfaces. This copies and uploads the same mesh data but creates no Box3D mesh
@@ -98,7 +119,7 @@ and bridge shutdown release them. World/entity destruction releases CPU and
 Box3D mesh resources. `ecs.remove_static_mesh` releases just the runtime mesh.
 
 For temporary generated meshes, `ecs.set_static_mesh_owned(world, entity,
-&mesh)` transfers the CPU vertex/index allocations into the World. Success
+&mesh)` transfers the CPU vertex, index and UV allocations into the World. Success
 zeros `mesh`; failure preserves it and the installed mesh. Optional collision
 and `collidable` arguments have the same behavior as the copying API. Supply
 independently owned, persistent buffers, and relinquish all aliases on success.
@@ -109,8 +130,9 @@ geometry. Its `material`, RGBA fallback `color`, and `shadows` switch use the sa
 material cache and hot reload as primitive meshes. Vertex colors multiply the
 material color. Without this component, runtime meshes retain the default
 material and cast shadows. The `static` primitive draws no extra geometry.
-The bridge supplies dominant-axis planar UVs (one repeat per four local units)
-and tangents, including vertical projection on walls for normal maps.
+On upload, R3D derives tangents and handedness for normal maps from authored
+UVs. Without them the bridge supplies dominant-axis planar UVs (one repeat
+per four local units) and tangents, including vertical projection on walls.
 
 For an existing entity with a Transform and a caller-owned `geometry.Mesh`,
 install the material component and runtime geometry through the usual APIs:
@@ -132,9 +154,10 @@ body. Scenes can serialize `MeshRenderer` with `primitive: "static"`. The game
 installs the runtime geometry after loading the scene.
 
 Use `ecs.set_static_mesh_opacity(world, entity, opacity)` for transient fades.
-It accepts finite values from zero to one on installed geometry, multiplies
-the draw-local material alpha, and leaves shared materials, mesh buffers,
-GPU upload revisions, and collision unchanged. Opacity zero skips drawing;
+It rejects collision-only meshes and accepts finite values from zero to one
+on installed render geometry. The draw multiplies the material alpha while
+leaving shared materials, mesh buffers, GPU upload revisions and collision
+unchanged. Opacity zero skips drawing and
 partially transparent meshes cannot occlude geometry or local lights. An
 otherwise opaque material switches to alpha blending while fading (without
 shadow/depth writes); authored alpha/prepass modes remain intact. Installing
@@ -261,6 +284,19 @@ counters report `render_entities`, `render_list_rebuilds`,
 `material_hashes`, `material_cache_hits`, and `light_properties_updated`.
 The light property count excludes activation and shadow-profile synchronization.
 
+Set `Context.prop_frustum_culling_enabled=true` for single-camera draws to
+reject offscreen stock cubes, planes and quads before material submission.
+The cached render path reuses padded oriented bounds from the filtered depth
+pass. Poses, local bounds and the active frustum control reuse. A rejection
+also checks the current renderer, material and retained GPU material. Active
+shadow casters, billboards, custom shaders, multi-renderer entities and
+unknown bounds keep their normal submissions. The check leaves simulation and
+hierarchy transforms untouched. `props_outside_view` counts saved submissions.
+
+Leave this option off for native reflection probes that capture geometry
+outside the camera view. Enabling instancing uses batch culling instead, and
+disabling render optimizations bypasses both paths.
+
 Set `Context.instancing_enabled=true` to batch compatible repeated primitives
 and static models. Batches share the native mesh, resolved material, scale,
 render pass, and a 32-meter spatial cell. Each batch supplies a world bounds
@@ -303,13 +339,14 @@ Run the headless ownership/collision validator (also discovered by
 `.\tools\validate.bat`) from the Rune root:
 
 ```powershell
-odin run tools/static_mesh_validation -linker:msvc -collection:rune=rune -out:build/static_mesh_validation.exe -keep-executable
-odin test rune/geometry -collection:rune=rune -linker:msvc -out:build/geometry-tests.exe
+.\tools\odin.bat run tools/static_mesh_validation -linker:msvc -collection:rune=rune -out:build/static_mesh_validation.exe -keep-executable
+.\tools\odin.bat test rune/geometry -collection:rune=rune -linker:msvc -out:build/geometry-tests.exe
 ```
 
 The geometry tests compare exposed unit faces across chunks, check winding,
-bounds, sparse/partial chunks, repeatability, and invalid input. The collision
-validator also walks a capsule in both directions over independent chunk seams.
+bounds, sparse/partial chunks, repeatability, invalid input and RGMS v1/v2
+round trips. The collision validator checks capsule grounding on collision-only
+geometry and walks a capsule in both directions over independent chunk seams.
 The parallel extraction test compares every vertex, triangle index, metadata
 field, and output position against serial results across multiple chunk sizes
 and repeated runs with a one-slot worker queue.
@@ -318,10 +355,12 @@ For a reproducible optimized CPU comparison, use
 It reports serial and worker medians for 144 chunks, excluding cleanup, World
 installation, and rendering; it does not measure whole-frame improvement.
 
-For GPU material, fallback color, hot reload, collision coexistence, and cleanup checks:
+The GPU validator checks materials, fallback color, hot reload and cleanup.
+It also checks a mirrored UV frame in a surface shader, eviction on a
+collision-only replacement and restoration with all-zero UVs.
 
 ```powershell
-odin run tools/static_mesh_material_validation -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/static_mesh_material_validation.exe -keep-executable -- --runtime
+.\tools\odin.bat run tools/static_mesh_material_validation -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/static_mesh_material_validation.exe -keep-executable -- --runtime
 ```
 
 Surface extraction rejects invalid dimensions, palettes, and spacing. It is

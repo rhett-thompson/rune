@@ -170,6 +170,17 @@ debug_picking_prioritizes_3d_hierarchy_hits_then_falls_back_to_2d :: proc(t:^tes
 	testing.expect(t,debug_pick_scene(&engine,{500,700},{1000,1000},{1000,1000}))
 	testing.expect(t,debug_pick_test_result_id(&engine.console)=="near_cube","nearest 3D surface wins over the 2D object, using the camera's composed world position")
 	testing.expect(t,engine.debug.picked_entity==near && engine.debug.picked_dimension==.Three_D)
+	value.near=6
+	assert(ecs.set_camera_3d(&world,camera,value))
+	_,visible:=debug_selection_bounds(&engine,{1000,1000},{1000,1000})
+	testing.expect(t,!visible,"Selection brackets disappear when the active camera clips the selected cube")
+	testing.expect(t,debug_pick_scene(&engine,{500,700},{1000,1000},{1000,1000}) && engine.debug.picked_entity==far)
+	value.far=8
+	assert(ecs.set_camera_3d(&world,camera,value))
+	testing.expect(t,debug_pick_scene(&engine,{500,700},{1000,1000},{1000,1000}) && engine.debug.picked_dimension==.Two_D,
+		"Both cubes are clipped so the 2D object wins")
+	value.near,value.far=0,0
+	assert(ecs.set_camera_3d(&world,camera,value))
 	assert(ecs.set_enabled(&world,near,false)); assert(ecs.set_enabled(&world,far,false))
 	testing.expect(t,debug_pick_scene(&engine,{500,700},{1000,1000},{1000,1000}))
 	testing.expect(t,debug_pick_test_result_id(&engine.console)=="flat_object","no supported 3D hit falls back to the active 2D scene")

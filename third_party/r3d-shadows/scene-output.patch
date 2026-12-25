@@ -1,0 +1,74 @@
+diff --git a/shaders/deferred/compose.frag b/shaders/deferred/compose.frag
+--- a/shaders/deferred/compose.frag
++++ b/shaders/deferred/compose.frag
+@@ -47,10 +47,16 @@
+ 
+ void main()
+ {
+-    vec3 albedo = texelFetch(uAlbedoTex, ivec2(gl_FragCoord.xy), 0).rgb;
+     vec3 diffuse = texelFetch(uDiffuseTex, ivec2(gl_FragCoord.xy), 0).rgb;
+     vec3 specular = texelFetch(uSpecularTex, ivec2(gl_FragCoord.xy), 0).rgb;
+ 
++    // With no reflections, the previous transparent-black fallback had zero weight.
++    if (uSsrNumLevels == 0.0) {
++        FragColor = diffuse + specular;
++        return;
++    }
++
++    vec3 albedo = texelFetch(uAlbedoTex, ivec2(gl_FragCoord.xy), 0).rgb;
+     vec4 orm = texelFetch(uOrmTex, ivec2(gl_FragCoord).xy, 0);
+     vec4 ssr = textureLod(uSsrTex, vTexCoord, orm.y * uSsrNumLevels);
+ 
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -261,6 +261,16 @@
+     update_view_state(view);
+     R3D.screen = view.target;
+     r3d_render_clear();
++}
++
++// Only the main presentation may omit depth. Internal passes still use it.
++static bool PRESENT_COLOR_ONLY;
++
++void Rune_R3D_EndColorOnly(void)
++{
++    PRESENT_COLOR_ONLY = true;
++    R3D_End();
++    PRESENT_COLOR_ONLY = false;
+ }
+ 
+ void R3D_End(void)
+@@ -2463,7 +2473,8 @@
+     R3D_SHADER_BIND_SAMPLER(deferred.compose, uOrmTex, r3d_target_get_level(R3D_TARGET_ORM, 0));
+     R3D_SHADER_BIND_SAMPLER(deferred.compose, uSsrTex, R3D_TEXTURE_SELECT(r3d_target_get_or_null(ssrSource), BLANK));
+ 
+-    R3D_SHADER_SET_FLOAT(deferred.compose, uSsrNumLevels, (float)r3d_target_get_num_levels(R3D_TARGET_SSR));
++    R3D_SHADER_SET_FLOAT(deferred.compose, uSsrNumLevels,
++        (ssrSource == R3D_TARGET_INVALID ? 0.0f : (float)r3d_target_get_num_levels(ssrSource)));
+ 
+     R3D_RENDER_SCREEN();
+ }
+@@ -3081,6 +3092,22 @@
+     int sign = (dstSq > srcSq) - (dstSq < srcSq);
+ 
+     glBindFramebuffer(GL_FRAMEBUFFER, dstId);
++    // Preserve custom filters, cropped views, multisampled windows and offscreen targets.
++    // An integral nearest upscale has the same texel centers as common_nearest.frag.
++    bool copy = dstW == srcW && dstH == srcH;
++    bool nearest = sign > 0 && R3D.upscaleMode == R3D_UPSCALE_NEAREST &&
++                   dstW % srcW == 0 && dstH % srcH == 0;
++    if (PRESENT_COLOR_ONLY && dstId == 0 && (copy || nearest) &&
++        dstX == 0 && dstY == 0 && dstW == targetW && dstH == targetH)
++    {
++        GLint sampleBuffers = 0;
++        glGetIntegerv(GL_SAMPLE_BUFFERS, &sampleBuffers);
++        if (sampleBuffers == 0)
++        {
++            r3d_target_blit(source, false, dstId, 0, 0, dstW, dstH, false);
++            return;
++        }
++    }
+     glViewport(dstX, glDstY, dstW, dstH);
+ 
+     r3d_driver_enable(GL_DEPTH_TEST);

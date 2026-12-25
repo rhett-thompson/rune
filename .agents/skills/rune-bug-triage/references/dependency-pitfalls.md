@@ -554,6 +554,13 @@ passed on that Windows setup. Linux was cross-compiled only.
 
 ## Shader portability
 
+For missing distortion, compare the same frozen view in `.Used_Uniforms`
+and `.Full_Uniforms` modes. The latter accepts every volume in every tile.
+Check the final copy separately by clearing `color_only_presentation`.
+`tools/post_processing_validation --runtime` compares both paths on a
+tilted block. Its Intel Arc Windows pixel results and the cross-compiled
+Linux coverage are documented in `third_party/r3d-shadows/README.md`.
+
 Inspect the driver log for every requested surface variant. On Windows AMD64
 with Intel Arc and GLSL 3.30, the reserved identifier `filter` failed in
 geometry and both shadow passes. The pinned R3D loader still returned a handle

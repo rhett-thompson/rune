@@ -166,6 +166,47 @@ depth_pass_skips_exclusions_that_cannot_affect_visible_depth :: proc(t: ^testing
 }
 
 @(test)
+filtered_depth_distinguishes_collision_only_geometry_from_other_draws :: proc(t: ^testing.T) {
+	w := ecs.init(); defer ecs.destroy(&w)
+	r := ecs.init_registry(); defer ecs.destroy_registry(&r)
+	assert(ecs.register_builtin_components(&r))
+	ctx := new(Context); defer free(ctx)
+	defer release_render_cache(ctx)
+	ctx.cube_no_shadow = {vertexCount=24, aabb={{-0.5,-0.5,-0.5},{0.5,0.5,0.5}}}
+	manager := assets.Asset_Manager{materials=make(map[string]assets.Material_Asset)}
+	defer delete(manager.materials)
+	material :: "collision-test.material.json"
+	manager.materials[material] = {data={billboard="disabled"}}
+	e := ecs.create_entity(&w)
+	assert(ecs.add(&w, &r, e, ecs.Transform{position={20,0,-4}, scale={1,1,1}}))
+	cells := [1]u8{1}
+	palette := [2][4]u8{{}, {255,255,255,255}}
+	mesh, ok := geometry.surface({size={1,1,1}, cells=cells[:], spacing=1}, palette[:])
+	assert(ok); defer geometry.destroy_mesh(&mesh)
+	roots := [1]ecs.Entity{e}
+	filter := Depth_Pass_Filter{ignored_subtrees=roots[:]}
+	frustum := r3d.ComputeFrustum(rl.MatrixPerspective(60*math.PI/180, 1, 0.1, 100))
+	assert(ecs.set_static_mesh(&w, e, mesh, collidable=false))
+	testing.expect(t, depth_pass_filter_effective(&w, filter), "A default-material mesh still supplies depth")
+	assert(ecs.set_static_collision_mesh(&w, e, mesh))
+	assert(ecs.add(&w, &r, e, ecs.MeshRenderer{primitive="static", material=material}))
+	testing.expect(t, !static_mesh_can_use_authored_bounds(ctx, &w, &manager, e))
+	testing.expect(t, !depth_pass_filter_effective(&w, filter), "A retained static material cannot turn a collider into a draw")
+	testing.expect(t, depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum))
+	assert(ecs.add(&w, &r, e, ecs.SphereRenderer{radius=1}))
+	testing.expect(t, depth_pass_filter_effective(&w, filter) && !depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum),
+		"The separate sphere renderer still participates")
+	assert(ecs.remove_component(&w, e, "SphereRenderer"))
+	assert(ecs.set_mesh_renderer(&w, e, ecs.MeshRenderer{primitive="cube", material=material}))
+	prepare_render_cache(ctx, &w)
+	prepare_depth_prop_frustum(ctx, &frustum)
+	testing.expect(t, depth_pass_filter_effective(&w, filter))
+	testing.expect(t, depth_pass_exclusions_outside_frustum(ctx, &w, &manager, filter, &frustum))
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, e, &ctx.render_cache.entries[e], .Non_Plane, &frustum),
+		"The collider cannot prevent independent stock prop culling")
+}
+
+@(test)
 filtered_depth_rejects_only_proven_offscreen_stock_props :: proc(t: ^testing.T) {
 	w := ecs.init(); defer ecs.destroy(&w)
 	r := ecs.init_registry(); defer ecs.destroy_registry(&r)
@@ -194,6 +235,23 @@ filtered_depth_rejects_only_proven_offscreen_stock_props :: proc(t: ^testing.T) 
 	testing.expect(t, ctx.frame_stats.filtered_depth_prop_bounds_built == 1 && ctx.frame_stats.filtered_depth_prop_frustum_tests == 1,
 		"The first visit builds the stock bounds and tests the active frustum")
 
+	// Main and auxiliary views can share geometry, but only the main draw
+	// contributes to shadow maps. Check live flags even on a cached miss.
+	ctx.frame_stats = {}
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum, main_view=true))
+	ctx.cube = ctx.cube_no_shadow
+	renderer, _ := ecs.get_mesh_renderer(&w, prop)
+	renderer.shadows = true
+	assert(ecs.set_mesh_renderer(&w, prop, renderer))
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum, main_view=true),
+		"Offscreen casters still submit when they can affect visible geometry")
+	ctx.shadows_disabled = true
+	testing.expect(t, depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum, main_view=true))
+	testing.expect(t, ctx.frame_stats.filtered_depth_prop_frustum_reused == 0, "Main view tests leave auxiliary pass counters untouched")
+	ctx.shadows_disabled = false
+	renderer.shadows = false
+	assert(ecs.set_mesh_renderer(&w, prop, renderer))
+
 	ctx.frame_stats = {}
 	prepare_render_cache(ctx, &w)
 	prepare_depth_prop_frustum(ctx, &frustum)
@@ -220,6 +278,7 @@ filtered_depth_rejects_only_proven_offscreen_stock_props :: proc(t: ^testing.T) 
 	assert(ecs.remove_component(&w, prop, "SphereRenderer"))
 
 	manager.materials[material] = {data={surface_shader="deformed.glsl"}}
+	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum, main_view=true))
 	testing.expect(t, !depth_stock_prop_outside_frustum(ctx, &w, &manager, prop, entry, .Non_Plane, &frustum), "A live shader edit overrides a cached geometric rejection")
 	manager.materials[material] = {data={billboard="disabled"}}
 	shader: r3d.SurfaceShader

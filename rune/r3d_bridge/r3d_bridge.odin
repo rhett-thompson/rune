@@ -10,6 +10,7 @@ import "rune:profile"
 import "rune:render"
 import "rune:shadows"
 import rl "vendor:raylib"
+import "vendor:raylib/rlgl"
 
 Scene3D_Settings :: struct {
 	particle_batches: []Particle3D_Batch,
@@ -42,6 +43,9 @@ Scene3D_Settings :: struct {
 	grid_spacing:     f32,
 	draw_colliders:   bool,
 	background_color: rl.Color,
+	// The caller will not depth-test any more 3D geometry against this view.
+	// Allow the final window copy to omit depth. Internal scene depth is unchanged.
+	color_only_presentation: bool,
 }
 
 Model_Asset :: struct {
@@ -86,6 +90,9 @@ Context :: struct {
 	// pool for geometry. Change between draws; pending inputs remain owned.
 	material_reload_synchronous: bool,
 	instancing_enabled: bool,
+	// Reject undeformed stock props before main-view material submission.
+	// Leave off for native probe captures that need off-camera geometry.
+	prop_frustum_culling_enabled: bool,
 	prop_batches: map[Prop_Batch_Key]Prop_Batch,
 	prop_buffer_pool: [dynamic]r3d.InstanceBuffer,
 	particle_billboards: Particle_Billboard_Renderer,
@@ -146,6 +153,7 @@ Context :: struct {
 	filtered_depth_prop_cache_disabled: bool,
 	depth_prop_frustum: Depth_Prop_Frustum,
 	distortion_shader: ^r3d.ScreenShader,
+	distortion_tiles: rl.Texture2D,
 	distortion_attempted: bool,
 	distortion_mode: Distortion_Mode, // Compare uniform writes or disable distortion for diagnostics.
 	// Follow the window framebuffer by default; disable for a fixed internal resolution.
@@ -265,6 +273,8 @@ shutdown :: proc(ctx: ^Context) {
 	ctx.light_shafts_attempted=false
 	destroy_depth_pass_3d(&ctx.filtered_depth)
 	if ctx.distortion_shader!=nil {r3d.UnloadScreenShader(ctx.distortion_shader)}
+	if ctx.distortion_tiles.id!=0 {rl.UnloadTexture(ctx.distortion_tiles)}
+	ctx.distortion_tiles={}
 	ctx.distortion_shader=nil
 	ctx.distortion_attempted=false
 	destroy_scene_lights(ctx)
@@ -356,6 +366,8 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	visible_camera:=camera
 	sampling_camera,viewport,sampling_projection:=scene_sampling_projection(camera,settings.sampling_fovy,framebuffer)
 	camera=sampling_camera
+	native,clip_valid:=native_camera_3d(camera,camera_component.near,camera_component.far)
+	if !clip_valid {release_skybox(ctx); return false}
 	// Present the crop continuously between source pixels. Native nearest
 	// upscaling otherwise makes contact bands jump during lens animation.
 	upscale_mode:=r3d.GetUpscaleMode()
@@ -387,7 +399,7 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	geometry_prepared:=false
 	material_settings:=settings
 	filter_effective:=shafts_enabled && depth_pass_filter_effective(world,filter)
-	if filter_effective && depth_pass_exclusions_outside_view(ctx,world,asset_manager,filter,camera,viewport,framebuffer) {
+	if filter_effective && depth_pass_exclusions_outside_view(ctx,world,asset_manager,filter,camera,native,viewport,framebuffer) {
 		ctx.frame_stats.filtered_depth_frustum_skipped=true
 		filter_effective=false
 	}
@@ -398,7 +410,7 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 		prepare_static_groups(ctx,world)
 		prepare_render_cache(ctx,world)
 		geometry_prepared=true
-		if render_scene_depth_internal(&ctx.filtered_depth,ctx,world,asset_manager,camera,filter,material_settings.material_time,true) {
+		if render_scene_depth_internal(&ctx.filtered_depth,ctx,world,asset_manager,native,filter,material_settings.material_time,true) {
 			ctx.frame_stats.filtered_depth_passes=1
 			assets.resolve_asset_failure(asset_manager,"","Depth_Pass_Filter","")
 		} else {
@@ -411,11 +423,7 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 		assets.resolve_asset_failure(asset_manager,"","Depth_Pass_Filter","")
 	}
 
-	if sampling_projection {
-		r3d.BeginPro({camera=r3d.CameraFromRL(camera),viewport=viewport})
-	} else {
-		r3d.Begin(camera)
-	}
+	r3d.BeginPro({camera=native,viewport=viewport})
 	prepare_cloud_volumes(ctx,world,asset_manager,camera,entity,settings.post_processing_override)
 	static_started:=rl.GetTime()
 	draw_static_meshes(ctx,world,asset_manager,camera,prepared=geometry_prepared)
@@ -474,11 +482,14 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 		r3d.SetAntiAliasingPreset(.ULTRA)
 	}
 	when CMAA2_SUPPORTED {
+		previous: ^r3d.ScreenShader
 		if cmaa2_active {
-			previous := swap_output_anti_aliasing_shader(ctx.cmaa2_shader)
-			r3d.End()
-			swap_output_anti_aliasing_shader(previous)
+			previous = swap_output_anti_aliasing_shader(ctx.cmaa2_shader)
+		}
+		if settings.color_only_presentation && settings.grid_slices <= 0 && !settings.draw_colliders {
+			end_color_only()
 		} else {r3d.End()}
+		if cmaa2_active {swap_output_anti_aliasing_shader(previous)}
 	} else {r3d.End()}
 	if cmaa2_fallback {r3d.SetAntiAliasingPreset(previous_aa_preset)}
 	ctx.frame_stats.cmaa2_active = cmaa2_active
@@ -489,7 +500,7 @@ draw_scene_internal :: proc(ctx:^Context,world:^ecs.World,asset_manager:^assets.
 	if grain_enabled {r3d.SetScreenShaderChain(.FINAL, nil, 0)}
 	if distortion_enabled || overlay_enabled {r3d.SetScreenShaderChain(.SCENE, nil, 0)}
 	if compatibility_overlay_post {r3d.SetScreenShaderChain(.POST,nil,0)}
-	draw_debug_overlays(world, visible_camera, settings)
+	draw_debug_overlays(world, visible_camera, settings, native)
 	finish_occlusion_frame(ctx)
 	ctx.frame_stats.scene_cpu_ms=(rl.GetTime()-started)*1000
 	return true
@@ -1277,12 +1288,21 @@ billboard_mode_from_name :: proc(name: string) -> r3d.BillboardMode {
 	return .DISABLED
 }
 
-draw_debug_overlays :: proc(world: ^ecs.World, camera: rl.Camera3D, settings: Scene3D_Settings) {
+draw_debug_overlays :: proc(world: ^ecs.World, camera: rl.Camera3D, settings: Scene3D_Settings, native: r3d.Camera = {}) {
 	// Grid and collider overlays are development tools, independent of scene
 	// geometry. Mutable draw settings cannot restore them in a player build.
 	when profile.Player_Build {return}
 	if settings.grid_slices <= 0 && !settings.draw_colliders {return}
 	rl.BeginMode3D(camera)
+	// BeginMode3D pushes the projection stack. Override only this draw's matrix,
+	// keeping the visible lens even when the scene used a larger sampling FOV.
+	if native.nearPlane > 0 && rl.GetRenderWidth() > 0 && rl.GetRenderHeight() > 0 &&
+	   (native.nearPlane != rlgl.GetCullDistanceNear() || native.farPlane != rlgl.GetCullDistanceFar()) {
+		visible := native
+		visible.fovy = f64(camera.fovy)
+		aspect := f64(rl.GetRenderWidth()) / f64(rl.GetRenderHeight())
+		rlgl.SetMatrixProjection(r3d.GetCameraProj(visible, aspect))
+	}
 	if settings.grid_slices > 0 {
 		spacing := settings.grid_spacing
 		if spacing <= 0 {spacing = 1}

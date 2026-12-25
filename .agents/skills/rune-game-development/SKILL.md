@@ -202,6 +202,9 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   for one mesh's albedo and emission. See the [rendering reference](references/rendering-ui-audio.md#rendering-ownership).
 - In custom surface shaders, evaluate derivatives before per-pixel discards
   and check compiler logs for all requested passes. See `docs/surface-shaders.md`.
+- For single-camera games, see `docs/static-geometry.md` for early prop
+  culling. Use `Scene3D_Settings.color_only_presentation` only when later
+  drawing needs no scene depth. Keep depth for 3D handles and selection.
 - Preview sculpt strokes with `ecs.update_terrain_region` before drawing, for
   example in `ui_update` while paused. Commit with `ecs.commit_terrain_region`
   when collision and decorative details should use the edited heights. Game

@@ -12,7 +12,9 @@ terrain_cpu_jobs_preserve_partial_chunk_order_and_owned_buffers :: proc(t: ^test
 	d := terrain.default_description();d.resolution={34,27};d.size={33,26};d.chunk_cells=8
 	heights := make([]f32,34*27);defer delete(heights)
 	for &height,index in heights {height=f32((index*17)%29)*0.03}
-	data := terrain.Data{description=d,heights=heights}
+	tint:=make([]u8,len(heights)*3); defer delete(tint)
+	for &sample,index in tint {sample=u8(index%256)}
+	data := terrain.Data{description=d,heights=heights,tint=tint}
 	columns,rows := 5,4
 	for offset:=0;offset<columns*rows;offset+=Terrain_Chunk_Job_Wave {
 		count:=min(Terrain_Chunk_Job_Wave,columns*rows-offset)
@@ -23,7 +25,7 @@ terrain_cpu_jobs_preserve_partial_chunk_order_and_owned_buffers :: proc(t: ^test
 			expected:=build_terrain_chunk_cpu(data,x,z,min(8,33-x),min(8,26-z))
 			actual:=&work.chunks[index]
 			testing.expect(t,len(actual.vertices)==len(expected.vertices) && len(actual.indices)==len(expected.indices))
-			for vertex,j in expected.vertices {testing.expect(t,actual.vertices[j]==vertex,"packed positions, normals and UVs match the serial chunk")}
+			for vertex,j in expected.vertices {testing.expect(t,actual.vertices[j]==vertex,"packed positions, normals, tint and UVs match the serial chunk")}
 			for value,j in expected.indices {testing.expect(t,actual.indices[j]==value,"parallel chunks retain exact cell topology")}
 			destroy_terrain_chunk_cpu(&expected)
 			destroy_terrain_chunk_cpu(actual)

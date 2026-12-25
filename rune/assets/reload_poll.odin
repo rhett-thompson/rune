@@ -154,6 +154,7 @@ begin_reload_poll :: proc(manager: ^Asset_Manager, kinds: Asset_Reload_Kinds) {
 		for path, asset in manager.terrains {
 			include_reload_path(poll, path)
 			if asset.watched_heightmap != "" {include_reload_path(poll, asset.watched_heightmap)}
+			if asset.watched_tint != "" {include_reload_path(poll, asset.watched_tint)}
 		}
 	}
 	if .Navmeshes in kinds {

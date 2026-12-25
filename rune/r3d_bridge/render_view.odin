@@ -25,6 +25,8 @@ Render_View3D_Settings :: struct {
 	// native handles, with enabled states restored when the view finishes.
 	inherit_lights: bool,
 	lights: []r3d.Light,
+	// This view's world-space clip distances. Zero inherits rlgl per plane.
+	near, far: f32,
 }
 
 Render_View3D_Draw :: proc(ctx: ^Context, data: rawptr)
@@ -87,6 +89,8 @@ render_view_3d :: proc(view:^Render_View3D,ctx:^Context,dimensions:[2]i32,settin
 	if math.is_nan(settings.ambient_energy) || math.is_inf(settings.ambient_energy) || settings.ambient_energy<0 {return {}}
 	if settings.post_processing.enabled && !ecs.post_processing_valid(settings.post_processing) {return {}}
 	when !PRE_TRANSPARENCY_SHADERS_SUPPORTED {return {}}
+	native,clip_valid:=native_camera_3d(settings.camera,settings.near,settings.far)
+	if !clip_valid {return {}}
 	if view.target.texture.width!=dimensions[0] || view.target.texture.height!=dimensions[1] {
 		if view.target.id!=0 {rl.UnloadRenderTexture(view.target)}
 		view.target=load_render_view_3d_target(dimensions[0],dimensions[1])
@@ -152,7 +156,7 @@ render_view_3d :: proc(view:^Render_View3D,ctx:^Context,dimensions:[2]i32,settin
 	for saved in light_states[:light_count] {r3d.EnableLight(saved.light)}
 	// R3D retains its existing internal resolution between views. The capture is
 	// resampled into this view's output size without per-frame target reallocations.
-	r3d.BeginPro({camera=r3d.CameraFromRL(settings.camera),target=view.target})
+	r3d.BeginPro({camera=native,target=view.target})
 	draw(ctx,data)
 	r3d.End()
 	color,depth:rl.Texture2D

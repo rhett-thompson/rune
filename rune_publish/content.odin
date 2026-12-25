@@ -374,6 +374,7 @@ content_scan_document :: proc(scanner: ^Content_Scanner, reference: Content_Refe
 		}
 	case .Terrain:
 		if error := content_field_reference(scanner, author, object, "heightmap"); error != "" {return error}
+		if error := content_field_reference(scanner, author, object, "tint"); error != "" {return error}
 		if error := content_field_reference(scanner, author, object, "material", .Material); error != "" {return error}
 		if blend, ok := object["blend"].(json.Object); ok {for field in ([3]string{"grass", "dirt", "rock"}) {if path, ok := blend[field].(json.String); ok {kind := Content_Reference_Kind.File; if strings.has_suffix(strings.to_lower(path), ".json") {kind = .Material}; if error := content_reference(scanner, author, field, path, kind); error != "" {return error}}}}
 		if maps, ok := object["control_maps"].(json.Array); ok {for value in maps {if path, ok := value.(json.String); ok {if error := content_reference(scanner, author, "control_maps", path); error != "" {return error}}}}

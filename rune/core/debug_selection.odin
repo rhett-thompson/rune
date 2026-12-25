@@ -4,7 +4,6 @@ import "core:math"
 import "rune:ecs"
 import "rune:render"
 import rl "vendor:raylib"
-import "vendor:raylib/rlgl"
 
 Debug_Pick_Dimension :: enum {None, Two_D, Three_D}
 Debug_Selection_Color :: rl.Color{255,205,64,255}
@@ -47,8 +46,7 @@ debug_selection_bounds :: proc(engine: ^Engine, screen, framebuffer: [2]f32) -> 
 		if !active || !has_pose {return {},false}
 		pose := ecs.world_transform_3d(world,camera_entity)
 		camera := rl.Camera3D{position=pose.position,target=component.target,up=component.up,fovy=component.fovy,projection=rl.CameraProjection(component.projection)}
-		near,far := f32(0.01),f32(1000)
-		if rl.IsWindowReady() {near,far = f32(rlgl.GetCullDistanceNear()),f32(rlgl.GetCullDistanceFar())}
+		near,far := debug_camera_clip_planes(component)
 		bounds,found = render.scene_selection_bounds_3d(world,&engine.assets,entity,camera,canvas,near,far)
 	case .None: return {},false
 	}

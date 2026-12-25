@@ -19,6 +19,17 @@ scene_camera_3d :: proc(world:^ecs.World,entity:ecs.Entity,value:ecs.Camera3D) -
 	},true
 }
 
+// Resolve once per view. A scene, an auxiliary draw and a foreground view
+// can all use different ranges without changing the global rlgl defaults.
+@(private)
+native_camera_3d :: proc(camera: rl.Camera3D, near, far: f32) -> (r3d.Camera, bool) {
+	native := r3d.CameraFromRL(camera)
+	n, f, valid := ecs.resolve_camera_clip_planes(near, far, native.nearPlane, native.farPlane)
+	if !valid {return {}, false}
+	native.nearPlane, native.farPlane = n, f
+	return native, true
+}
+
 // A conservative pre-draw frustum enclosing the main scene and its auxiliary
 // depth view. Use current poses and the same sampling FOV supplied to draw_scene.
 // A failed lookup leaves the caller's visibility decision open.
@@ -35,7 +46,9 @@ scene_sampling_frustum :: proc(ctx: ^Context, world: ^ecs.World, sampling_fovy: 
 	else {r3d.GetResolution(&resolution[0], &resolution[1])}
 	main, auxiliary, available := scene_view_aspects(viewport, framebuffer, resolution, r3d.GetAspectMode())
 	if !available {return {}, false}
-	return camera_frustum(sampling_camera, max(main, auxiliary))
+	native, resolved := native_camera_3d(sampling_camera, settings.near, settings.far)
+	if !resolved {return {}, false}
+	return camera_frustum(sampling_camera, native, max(main, auxiliary))
 }
 
 @(private)
@@ -58,7 +71,7 @@ scene_view_aspects :: proc(viewport: rl.Rectangle, framebuffer, resolution: [2]i
 }
 
 @(private)
-camera_frustum :: proc(camera: rl.Camera3D, aspect: f64) -> (r3d.Frustum, bool) {
+camera_frustum :: proc(camera: rl.Camera3D, native: r3d.Camera, aspect: f64) -> (r3d.Frustum, bool) {
 	if !(aspect > 0) || math.is_inf(aspect) || !scene_query_vector_valid(camera.position) ||
 	   !scene_query_vector_valid(camera.target) || !scene_query_vector_valid(camera.up) {return {}, false}
 	forward, forward_valid := scene_query_unit(camera.target-camera.position)
@@ -72,8 +85,6 @@ camera_frustum :: proc(camera: rl.Camera3D, aspect: f64) -> (r3d.Frustum, bool) 
 	case:
 		return {}, false
 	}
-	native := r3d.CameraFromRL(camera)
-	if !(native.nearPlane > 0 && native.farPlane > native.nearPlane) || math.is_inf(native.farPlane) {return {}, false}
 	frustum := r3d.ComputeFrustum(r3d.GetCameraViewProj(native, aspect))
 	return frustum, occlusion_frustum_valid(&frustum)
 }

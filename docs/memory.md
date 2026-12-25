@@ -10,7 +10,7 @@ World maps include their allocated hash-table capacity, including nested
 component maps and authored-baseline indexes. `owned_json_bytes` includes the
 owned JSON trees' map/array buffers, keys, and strings. `typed_value_bytes`
 counts compact custom values; `typed_arenas` reports reference-bearing values.
-`static_mesh_bytes` counts retained CPU vertex/index capacity. Hierarchy arrays
+`static_mesh_bytes` counts retained CPU vertex, index and UV capacity. Hierarchy arrays
 are counted separately. Subsystem-owned nested buffers, native Box2D/Box3D
 allocations, allocator overhead, and transient generation scratch are excluded.
 
@@ -77,18 +77,22 @@ stats := ecs.memory_stats(&world)
 ## Moving generated meshes
 
 `ecs.set_static_mesh_owned(&world, entity, &mesh, collision, collidable)` moves
-independently owned, persistent vertex/index buffers into World storage.
-Success zeros `mesh`; failure leaves the source and installed mesh unchanged.
-Both arrays must own their allocations, not borrow a subrange or frame scratch.
+independently owned, persistent vertex, index and optional UV buffers into
+World storage. Success zeros `mesh`. Failure leaves the source and installed
+mesh unchanged. Each array must own its allocation. Borrowed subranges and
+frame scratch cannot be transferred.
 All aliases into a successfully transferred mesh become World-owned and must
 not be modified or destroyed by the caller. Borrowed installed buffers cannot
 be transferred again. The optional collision mesh remains caller-owned and
 Box3D copies it, including when it is the same mesh being transferred.
 
-The existing `set_static_mesh` API still copies inputs. Both paths retain CPU
-render geometry, install the same collision, and use the existing GPU resource
-lifecycle. Transfer avoids an extra CPU copy; it does not remove necessary
-render/collision representations. Asset eviction and dense ECS storage are
+For collision alone, `ecs.set_static_collision_mesh` keeps only the native
+Box3D mesh, with no CPU render geometry or GPU upload.
+
+The existing `set_static_mesh` API copies inputs using the World allocator.
+The copying and ownership-transfer paths retain CPU render geometry, install
+the same collision, and use the same GPU resource lifecycle. Transfer avoids
+an extra CPU copy. Asset eviction and dense ECS storage are
 separate future changes; this maintenance API does not unload cached assets.
 
 Run the headless lifetime/memory regression checks with:

@@ -136,10 +136,25 @@ painted coverage should also follow the slope range.
 
 Channels are linear weights and need not sum to 255. Unused channels are
 ignored, and a zero total across layers selects layer 0. Maps cover the whole
-terrain from X/Z origin at the image's top-left to its opposite corner, use
-bilinear sampling, and clamp at the edge. Preserve alpha when exporting: it is
-a layer weight, not transparency. Author these images in an image tool or generate
-them in code.
+terrain from X/Z origin at the image's top-left to its opposite corner.
+Preserve alpha when exporting because it carries the fourth layer's weight.
+
+Close views sample the control maps bilinearly. When a screen pixel covers
+multiple texels, the shader blends adjacent mip levels using the X and Z
+footprints of the pixel. Each level clamps to its own map's texel centers.
+Only the rendered coverage changes with viewing distance. Surface queries and
+detail placement always use the full-resolution weights. Mip filtering of
+control maps is independent of each material's filtering settings.
+
+For per-vertex color, add `"tint": "assets/ground-tint.png"` alongside
+`layers`. At least one layer is required. Use an RGB or RGBA image matching
+the heightmap's exact resolution and orientation, up to 64 MiB encoded.
+The alpha channel is ignored. Rune converts display-space RGB to linear
+vertex colors with the layer shader's 2.2 power curve before interpolation.
+For example, a byte value of 128 becomes 56 in the linear vertex color.
+The interpolated tint multiplies the surface albedo. Omit it for white.
+Tint uses the vertex color attribute, so the terrain still uses four custom
+samplers. It leaves painted weights, surface tags and scatter rules unchanged.
 
 Each material retains its own filtering and independent procedural resolution
 (8–1024). Use `"filter":"point", "mipmaps":false` for crisp texels while
@@ -178,7 +193,8 @@ and its linear RGBA8 pixels. Concatenate complete maps in descriptor order,
 with X varying fastest inside each row. Unused whole maps may follow the
 required ones, up to four in total. Existing two-map buffers remain valid
 for terrains with up to eight layers. The CPU evaluator uses the same bands,
-interpolated packed vertex normals and clamped bilinear sampling as the renderer.
+interpolated packed vertex normals and clamped bilinear sampling as the
+renderer at mip level zero.
 
 ### Legacy three-layer blend
 
@@ -446,14 +462,14 @@ previous collision surface, while `terrain_runtime` and
 
 These edits belong to the World. Game editors own saving authored heightmaps;
 runtime patches and commits only affect the loaded terrain and are absent from
-checkpoints. Scene replacement discards them. A successful heightmap or
+checkpoints. Scene replacement discards them. A successful heightmap, tint or
 descriptor reload supersedes them, and an invalid file retains them.
 
 ### File reload and ownership
 
 The scene-owning engine synchronizes terrain before start callbacks and before
 simulation each frame. `hot_reload.terrains` defaults to true and observes the
-project's normal polling interval. Both descriptor and heightmap edits reload
+project's normal polling interval. Descriptor, heightmap and tint edits reload
 while the simulation is paused. Invalid files retain the last working surface
 and collider; a missing first asset omits the terrain and reports a diagnostic.
 Creating or repairing a watched file retries loading. Material edits follow
@@ -465,7 +481,7 @@ belong to the r3d bridge, collision meshes and runtime sample copies to the
 World, and source data to the asset manager. Shut the bridge down while the
 graphics context is still alive, as with other 3D examples.
 
-Successful heightmap or descriptor file reloads rebuild the whole terrain,
+Successful heightmap, tint or descriptor file reloads rebuild the whole terrain,
 and collision commits also scale with the whole terrain. Brush input and the
 timing of commits belong to the game editor. Use separate model entities for
 caves and overhangs.
@@ -486,8 +502,9 @@ committed height patches against collision from a full asset rebuild. Its GPU
 checks cover unaffected chunk reuse, seam edits, queued updates, and detail
 refresh on commit. It also compares tagged CPU weights with the rendered
 blend, checks selective detail refresh on paint reload, and verifies layer
-colors, normal and ORM blending, point filtering, atlas mip isolation, all
-16 control channels, reload retention, noise continuity, and shader
+colors, normal and ORM blending, point filtering, atlas mip isolation,
+minified rectangular and square paint maps, vertex tint and tint-only
+recovery, all 16 control channels, reload retention, noise continuity, and shader
 cleanup. Use `.\tools\validate.bat --runtime` to include the GPU checks in
 the repository validation run.
 
@@ -495,10 +512,12 @@ Run `terrain_validation --runtime-jobs` to repeat the native GPU checks with a
 three-thread shared pool and a one-slot queue. It also checks rebuild counters
 and unchanged-cache reuse, exercising caller fallback as well as background
 construction. CPU-only serial/parallel equality and output ownership are covered
-by `rune/r3d_bridge/terrain_jobs_test.odin`. The 16-layer checks passed in
-both runtime modes with Odin `84bc3fc` and MSVC on Windows AMD64, hidden
-GLFW/Win32, NVIDIA RTX 5070 and OpenGL 3.3. These checks cover rendering
-correctness on that configuration. Linux and GPU performance remain unverified.
+by `rune/r3d_bridge/terrain_jobs_test.odin`. The tint and 16-layer checks
+passed in both runtime modes with Odin `84bc3fc` and MSVC on Windows AMD64,
+hidden GLFW/Win32, Intel Arc graphics and OpenGL 3.3. The pixel checks
+compare minified 17x513 and 256x256 masks at the center and edge and verify
+that surface queries retain the authored coverage. Linux and GPU performance
+remain unverified for these additions.
 
 To run its GPU checks independently:
 

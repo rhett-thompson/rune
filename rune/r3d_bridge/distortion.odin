@@ -6,6 +6,7 @@ import "core:strings"
 import "rune:assets"
 import r3d "r3d:r3d"
 import rl "vendor:raylib"
+import "vendor:raylib/rlgl"
 
 // A borrowed world-axis ellipsoid of moving air. Radius contains half extents;
 // strength is a world-space displacement, phase is an animation offset in radians.
@@ -92,6 +93,58 @@ distortion_uniform_write_count :: proc(volume_count: int) -> int {
 	return min(Max_Distortion_Volumes/2, volume_count/2+1)
 }
 
+// One bit per selected ellipsoid in a 12 KiB GPU lookup texture, independent
+// of the render resolution. The screen shader still runs at full resolution.
+Distortion_Tile_Columns :: 64
+Distortion_Tile_Rows :: 48
+Distortion_Tiles :: [Distortion_Tile_Rows][Distortion_Tile_Columns][4]u8
+
+distortion_tile_bounds :: proc(v: Distortion_Volume, view_projection: rl.Matrix) -> (lo, hi: [2]int) {
+	size := [2]int{Distortion_Tile_Columns, Distortion_Tile_Rows}
+	lo = size
+	// Project the enclosing box using the active backend viewport. If a corner
+	// crosses a clip plane, keep every tile and let the exact ray test decide.
+	for x in ([2]f32{-1,1}) {for y in ([2]f32{-1,1}) {for z in ([2]f32{-1,1}) {
+		point:=v.position+v.radius*[3]f32{x,y,z}
+		ndc,valid:=project_occlusion_point(point,view_projection)
+		if !valid {return {},size}
+		for axis in 0..<2 {
+			tile:=int(clamp(ndc[axis]*0.5+0.5,0,1)*f32(size[axis]))
+			// Pad one tile on either side for CPU/GPU rounding at boundaries.
+			lo[axis]=min(lo[axis],max(0,tile-1))
+			hi[axis]=max(hi[axis],min(size[axis],tile+2))
+		}
+	}}}
+	return
+}
+
+distortion_tile_mask :: proc(volumes: []Distortion_Volume, view_projection: rl.Matrix) -> (tiles: Distortion_Tiles) {
+	for v,i in volumes {
+		if i>=Max_Distortion_Volumes {break}
+		lo,hi:=distortion_tile_bounds(v,view_projection)
+		for y in lo[1]..<hi[1] {for x in lo[0]..<hi[0] {
+			tiles[y][x][i/8] |= u8(1)<<uint(i%8)
+		}}
+	}
+	return
+}
+
+prepare_distortion_tiles :: proc(ctx: ^Context, volumes: []Distortion_Volume) {
+	// The white fallback accepts every slot, including for reference captures.
+	texture:=rl.Texture2D{id=rlgl.GetTextureIdDefault(),width=1,height=1,mipmaps=1,format=.UNCOMPRESSED_R8G8B8A8}
+	if ctx.distortion_mode!=.Full_Uniforms {
+		tiles:=distortion_tile_mask(volumes,r3d.GetMatrixViewProjection())
+		if ctx.distortion_tiles.id==0 {
+			image:=rl.Image{data=&tiles,width=Distortion_Tile_Columns,height=Distortion_Tile_Rows,mipmaps=1,format=.UNCOMPRESSED_R8G8B8A8}
+			ctx.distortion_tiles=rl.LoadTextureFromImage(image)
+		} else {
+			rl.UpdateTexture(ctx.distortion_tiles,&tiles)
+		}
+		if ctx.distortion_tiles.id!=0 {texture=ctx.distortion_tiles}
+	}
+	r3d.SetScreenShaderSampler(ctx.distortion_shader,"u_tiles",texture)
+}
+
 prepare_distortion :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, settings: Scene3D_Settings, camera: rl.Camera3D) -> bool {
 	if ctx.distortion_mode==.Disabled || len(settings.distortion_volumes)==0 {return false}
 	width,height: i32
@@ -108,6 +161,7 @@ prepare_distortion :: proc(ctx: ^Context, manager: ^assets.Asset_Manager, settin
 		} else {assets.resolve_asset_failure(manager,"","Scene3D_Settings.distortion_volumes","")}
 	}
 	if ctx.distortion_shader==nil {return false}
+	prepare_distortion_tiles(ctx,selected[:count])
 	packed:=pack_distortion_volumes(selected[:count],material_shader_clock(settings,rl.GetTime()))
 	writes:=len(packed) if ctx.distortion_mode==.Full_Uniforms else distortion_uniform_write_count(count)
 	started:=rl.GetTime()

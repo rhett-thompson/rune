@@ -118,6 +118,24 @@ frame_pacing_sample :: proc(label: string) -> f64 {
 	return elapsed/f64(frames)
 }
 
+// Run separately with a deliberately unavailable display. Raylib's default
+// fatal logger can exit inside InitWindow, so let it return to Rune here.
+validate_unavailable_display :: proc() {
+	assert(os.write_entire_file(fixture, `{
+		"name":"Unavailable display","input":"../examples/clay_ui/input/default.input.json",
+		"window":{"hidden":true,"width":320,"height":240},"jobs":{"worker_count":1}
+	}`) == nil)
+	project, loaded := rune.load_project(fixture)
+	assert(loaded)
+	rune.destroy_project(&project)
+	rl.SetTraceLogLevel(.NONE)
+	game, ok := rune.init(fixture, defer_window_show = true)
+	if ok {rune.shutdown(&game)}
+	assert(!ok, "this check requires a genuinely unavailable display")
+	assert(!rl.IsWindowReady() && !game.is_running && game.project.arena == nil && game.worker_pool == nil)
+	fmt.println("PASS failed display initialization returned an empty engine")
+}
+
 validate_frame_pacing_startup :: proc(vsync: bool, target_fps: i32) {
 	write_project(fmt.tprint(`{"width":320,"height":240,"high_dpi":false,"vsync":`,vsync,`,"target_fps":`,target_fps,`}`))
 	game, ok := rune.init(fixture)
@@ -720,6 +738,10 @@ validate_hidden_runtime :: proc() {
 
 main :: proc() {
 	defer os.remove(fixture)
+	if len(os.args) == 2 && os.args[1] == "--unavailable-display" {
+		validate_unavailable_display()
+		return
+	}
 	validate_settings()
 	for arg in os.args[1:] {
 		switch arg {

@@ -20,6 +20,8 @@ ok := r3d_bridge.draw_scene_with_filtered_depth(
 and its descendants, including descendants reached through grouping entities
 without transforms. Empty lists, zero/stale handles, disabled subtrees, and
 subtrees without supported rendered geometry do not request an auxiliary pass.
+Collision-only static meshes contribute no depth. A separate renderer on the
+same entity or a child still participates in filtering.
 Games must reacquire entity handles after scene replacement or restoration.
 
 This additive entry point preserves the existing `draw_scene_ex` signature and
@@ -57,7 +59,15 @@ not normalized hardware depth or Euclidean camera distance. It uses the native
 internal render resolution, with bottom-left texture coordinates and the
 far-plane distance in clear pixels. The camera and sampling projection must
 match the consuming draw; `draw_scene_with_filtered_depth` handles that match for its
-built-in consumer.
+built-in consumer. Its main and auxiliary draws use the same resolved
+[`Camera3D`](components.md#camera3d) clip planes, including depth conversion
+and the check for exclusions outside the frustum.
+
+For a standalone draw, the `rl.Camera3D` argument cannot carry clip distances.
+Pass `near=component.near, far=component.far` after `material_time` to match
+an ECS camera. Each argument defaults to zero and inherits the current rlgl
+distance for that plane. An invalid resolved range returns false and clears
+`depth_pass.valid`.
 
 The pass shares cached transforms and static frustum clusters with the main
 draw. A dedicated native depth-only capture retains opaque and alpha-cutout

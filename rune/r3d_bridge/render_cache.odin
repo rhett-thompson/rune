@@ -2,6 +2,7 @@ package r3d_bridge
 
 import "rune:assets"
 import "rune:ecs"
+import r3d "r3d:r3d"
 import rl "vendor:raylib"
 
 Render_Plane :: u8(1)
@@ -96,11 +97,26 @@ prepare_render_cache :: proc(ctx:^Context,w:^ecs.World) {
 
 draw_cached_entities :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Manager,prepared:bool=false) {
 	if !prepared {prepare_render_cache(ctx,w)}
+	// Instanced batches keep camera-independent membership and supply their
+	// own cluster bounds. Only test individual submissions on the plain path.
+	frustum: r3d.Frustum
+	view: ^r3d.Frustum
+	if ctx.prop_frustum_culling_enabled && !ctx.instancing_enabled {
+		frustum = r3d.GetFrustum()
+		if occlusion_frustum_valid(&frustum) {
+			view = &frustum
+			prepare_depth_prop_frustum(ctx,view)
+		}
+	}
 	batch_rebuild:=ctx.instancing_enabled && prepare_prop_sources(ctx,w,manager)
 	if batch_rebuild {begin_prop_batches(ctx)}
 	for e in ctx.render_cache.planes {
 		if !ctx.render_cache.nodes[e].enabled {continue}
 		entry:=&ctx.render_cache.entries[e]
+		if view!=nil && depth_stock_prop_outside_frustum(ctx,w,manager,e,entry,.Plane_Only,view,main_view=true) {
+			ctx.frame_stats.props_outside_view+=1
+			continue
+		}
 		if ctx.instancing_enabled {
 			source:=ctx.prop_sources[e]
 			if batch_rebuild {source.instanced=instance_entity(ctx,w,manager,e,entry,.Plane_Only); ctx.prop_sources[e]=source}
@@ -112,6 +128,10 @@ draw_cached_entities :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Man
 	for e in ctx.render_cache.others {
 		if !ctx.render_cache.nodes[e].enabled {continue}
 		entry:=&ctx.render_cache.entries[e]
+		if view!=nil && depth_stock_prop_outside_frustum(ctx,w,manager,e,entry,.Non_Plane,view,main_view=true) {
+			ctx.frame_stats.props_outside_view+=1
+			continue
+		}
 		if ctx.instancing_enabled {
 			source:=ctx.prop_sources[e]
 			if batch_rebuild {source.instanced=instance_entity(ctx,w,manager,e,entry,.Non_Plane); ctx.prop_sources[e]=source}

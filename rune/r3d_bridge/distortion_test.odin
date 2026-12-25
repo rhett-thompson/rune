@@ -6,6 +6,36 @@ import r3d "r3d:r3d"
 import rl "vendor:raylib"
 
 @(test)
+distortion_tiles_preserve_overlaps_and_clear_old_slots :: proc(t: ^testing.T) {
+	projection:=rl.MatrixPerspective(60*math.PI/180,1,0.1,100)
+	volumes:[Max_Distortion_Volumes]Distortion_Volume
+	for &v in volumes {v={position={0,0,-10},radius={0.25,0.25,0.25},strength=0.1}}
+	tiles:=distortion_tile_mask(volumes[:],projection)
+	testing.expect(t,tiles[24][32]==[4]u8{255,255,255,255},"all 32 overlapping slots survive")
+	testing.expect(t,tiles[0][0]==[4]u8{},"empty tiles can skip the distortion march")
+	volumes[8].position={0,0,0}
+	tiles=distortion_tile_mask(volumes[:9],projection)
+	testing.expect(t,tiles[24][32]==[4]u8{255,1,0,0},"a shorter list leaves no stale volume bits")
+	testing.expect(t,tiles[0][0]==[4]u8{0,1,0,0} && tiles[47][63]==[4]u8{0,1,0,0},"a crossing ellipsoid is always evaluated")
+}
+
+@(test)
+distortion_tiles_cover_projected_bounds :: proc(t: ^testing.T) {
+	volume:=Distortion_Volume{position={1.5,-1.25,-8},radius={1.75,1.25,0.5},strength=0.1}
+	for projection in ([2]rl.Matrix{rl.MatrixPerspective(53*math.PI/180,1.6,0.1,100),rl.MatrixOrtho(-7,7,-4,4,0.1,100)}) {
+		vp:=projection*rl.MatrixLookAt({1,1,0},{0,0,-8},{0,1,0})
+		tiles:=distortion_tile_mask([]Distortion_Volume{volume},vp)
+		for x in -1..=1 {for y in -1..=1 {for z in -1..=1 {
+			p:=volume.position+volume.radius*[3]f32{f32(x),f32(y),f32(z)}
+			clip:=vp*rl.Vector4{p.x,p.y,p.z,1}
+			tx:=int((clip.x/clip.w*0.5+0.5)*Distortion_Tile_Columns)
+			ty:=int((clip.y/clip.w*0.5+0.5)*Distortion_Tile_Rows)
+			testing.expect(t,tiles[ty][tx][0]==1,"projected box corners and interior stay inside the broad phase")
+		}}}
+	}
+}
+
+@(test)
 distortion_shortlist_rejects_hidden_invalid_and_subpixel_volumes_and_keeps_nearest :: proc(t: ^testing.T) {
 	// An axis-aligned frustum is enough to test conservative culling without a
 	// graphics context. View direction is -Z, bounded by X/Y +/-10, Z -100..-0.1.

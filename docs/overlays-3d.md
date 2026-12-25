@@ -94,6 +94,11 @@ mesh and particle draws. Reuse the bridge's model/material caches. Call outside
 an active R3D session, normally from `Scene3D_Settings.scene_overlay`, before
 the world begins. Nested render views are rejected.
 
+Set `settings.near` and `settings.far` in world units to clip the foreground
+independently of the scene camera. Each zero value inherits that plane from
+rlgl. A range that fails `0 < near < far` produces an empty overlay and leaves
+the view invalid. Drawing the view does not change global clip distances.
+
 Each view can configure native SSAO, SSIL, SSGI, SSR, fog, DOF and HDR bloom.
 Its profile is a borrowed value, so rendering does not rewrite authored ECS
 components. Tone mapping, color grading, antialiasing and grain run once on the

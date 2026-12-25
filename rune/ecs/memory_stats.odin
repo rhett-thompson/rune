@@ -121,7 +121,8 @@ memory_stats :: proc(world: ^World) -> Memory_Stats {
 		result.typed_arenas.unknown_out_band_allocations += stats.unknown_out_band_allocations
 	}
 	for _, state in world.static_meshes {
-		result.static_mesh_bytes += u64(cap(state.data.vertices)*size_of(geometry.Vertex) + cap(state.data.indices)*size_of(u32))
+		result.static_mesh_bytes += u64(cap(state.data.vertices)*size_of(geometry.Vertex) +
+			cap(state.data.indices)*size_of(u32) + cap(state.data.uvs)*size_of([2]f32))
 	}
 	result.hierarchy_bytes = u64(cap(world.roots)*size_of(Entity))
 	for _, children in world.children_by_parent {result.hierarchy_bytes += u64(cap(children)*size_of(Entity))}

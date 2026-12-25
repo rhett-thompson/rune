@@ -588,6 +588,20 @@ Moves a `Camera2D` entity's transform toward a target entity with a transform. T
 
 Uses the entity's composed world transform position as the camera position, including parent rotation and scale. Target and up explicitly define the view in world space; transform rotation does not replace them. `projection` selects perspective or orthographic rendering. `fovy` is the vertical field of view in degrees for perspective, or the visible height in world units for orthographic. Set `active: true` to select the view; the default is inactive. The camera-switching example changes active cameras in Odin.
 
+Use `"near": 0.1, "far": 120` to keep geometry from 0.1 to 120 units along
+the view direction. Both projections use world units. Each omitted or zero
+value inherits the current rlgl distance for that plane. Explicit distances
+must be finite and nonnegative. If both are set, `far` must exceed `near`.
+If the resolved range fails `0 < near < far`, the draw and pre-draw frustum
+query return false. These settings leave the global raylib defaults unchanged.
+For CPU queries, `ecs.resolve_camera_clip_planes(camera.near, camera.far,
+default_near, default_far)` returns the two resolved distances and a validity
+flag. Supply the same defaults as the renderer.
+
+The active camera's range applies to scene culling, auxiliary depth, grid and
+collider overlays, and console picking and selection. For a separate view,
+see [filtered depth](filtered-depth.md) and [foreground views](overlays-3d.md#regular-foreground-render-views).
+
 [Guide / example](../examples/camera_switching/README.md) · [Implementation](../rune/ecs/camera.odin)
 
 | Field | Type / constraints | JSON default | Meaning |
@@ -595,6 +609,8 @@ Uses the entity's composed world transform position as the camera position, incl
 | `target` | 3-item array of number | `[0, 0, 0]` | World-space camera target position. |
 | `up` | 3-item array of number | `[0, 1, 0]` | World-space camera up vector. |
 | `fovy` | number; > 0 | `45` | Vertical field of view in degrees for perspective; visible height in world units for orthographic. |
+| `near` | number ≥ 0 | `0` | Near clipping distance. Zero inherits the renderer's near plane. |
+| `far` | number ≥ 0 | `0` | Far clipping distance. Zero inherits the renderer's far plane. |
 | `projection` | `"perspective"` or `"orthographic"` | `"perspective"` | Camera projection. In Odin, use `.perspective` or `.orthographic`. |
 | `active` | boolean | `false` | Select this camera/listener. |
 

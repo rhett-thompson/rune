@@ -1,9 +1,41 @@
 package core
 
+import "core:fmt"
 import "core:os"
 import "core:path/filepath"
 import "core:testing"
 import "rune:pathutil"
+
+@(test)
+failed_window_creation_releases_startup_resources :: proc(t: ^testing.T) {
+	directory, err := os.make_directory_temp("build", "window-failure-*", context.allocator)
+	if !testing.expect(t, err == nil) {return}
+	defer delete(directory)
+	defer os.remove(directory)
+	path := fmt.tprintf("%s/project.json", directory)
+	input_path := fmt.tprintf("%s/actions.json", directory)
+	defer os.remove(path)
+	defer os.remove(input_path)
+	assert(os.write_entire_file(input_path, `{"actions":{},"axes":{}}`) == nil)
+
+	// Leave raylib uninitialized, just as when no display can be opened.
+	// Track the attempt so a project or input validation error cannot pass.
+	refuse_window :: proc(settings: Window_Settings) {
+		attempted := cast(^bool)context.user_ptr
+		attempted^ = true
+	}
+	for document, index in ([]string{
+		`{"name":"Window failure","window":{}}`,
+		`{"name":"Hidden failure","window":{"hidden":true},"input":"actions.json","jobs":{"worker_count":1}}`,
+	}) {
+		assert(os.write_entire_file(path, document) == nil)
+		attempted := false
+		context.user_ptr = &attempted
+		game, ok := init_with_window(path, index == 1, refuse_window)
+		testing.expect(t, attempted && !ok)
+		testing.expect(t, !game.is_running && game.project.arena == nil && game.worker_pool == nil)
+	}
+}
 
 @(test)
 portable_project_paths_follow_executable_layout :: proc(t: ^testing.T) {

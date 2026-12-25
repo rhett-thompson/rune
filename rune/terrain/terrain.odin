@@ -24,6 +24,7 @@ Description :: struct {
 	blend: Blend,
 	layers: []Layer `json:"layers,omitempty"`,
 	control_maps: []string `json:"control_maps,omitempty"`,
+	tint: string `json:"tint,omitempty"`,
 	details: []Detail `json:"details,omitempty"`,
 }
 
@@ -79,6 +80,7 @@ blend_json_valid :: proc(value: json.Value) -> bool {
 Data :: struct {
 	description: Description,
 	heights: []f32,
+	tint: []u8, // Optional display-space RGB triples, in heightmap sample order.
 }
 
 // Terrain-local sample indices with exclusive right and bottom edges.
@@ -112,8 +114,10 @@ resolve :: proc(root, path: string) -> string {
 }
 
 // Strings and samples in successful results are owned; destroy releases them.
-// watched_heightmap is scratch-owned, even on an invalid/missing heightmap.
-load :: proc(root, path: string) -> (result: Data, watched_heightmap: string, error: string) {
+// Watch paths are scratch-owned. The tint path is set once the heightmap
+// succeeds, including when the tint is missing or cannot be decoded.
+load :: proc(root, path: string, watched_tint: ^string = nil) -> (result: Data, watched_heightmap: string, error: string) {
+	if watched_tint != nil {watched_tint^ = ""}
 	bytes, ok := os.read_entire_file(resolve(root,path), context.temp_allocator)
 	if ok != nil {return {}, "", "could not read terrain descriptor"}
 	d := default_description()
@@ -126,6 +130,9 @@ load :: proc(root, path: string) -> (result: Data, watched_heightmap: string, er
 		switch key {
 		case "$schema","heightmap","material":
 			_,valid = field.(json.String)
+		case "tint":
+			path,ok := field.(json.String)
+			valid = ok && path != ""
 		case "resolution","size","uv_scale":
 			array,is_array := field.(json.Array)
 			valid = is_array && len(array)==2
@@ -166,6 +173,7 @@ load :: proc(root, path: string) -> (result: Data, watched_heightmap: string, er
 	}
 	d.layers = layers
 	d.details = details
+	if d.tint != "" && len(d.layers) == 0 {return {},d.heightmap,"terrain tint requires at least one material layer"}
 	if !detail_surfaces_valid(d) {return {},d.heightmap,"terrain detail surface filter must match a layer surface tag"}
 	if !blend_valid(d.blend) {return {},d.heightmap,"invalid terrain blend: provide all three image/material paths, increasing height/slope ranges, slope 0..90, noise_scale (0,100], noise_strength 0..1"}
 	if !description_valid(d) {return {}, d.heightmap, "invalid terrain settings: resolution 2..513, positive size/UV scale, bounded finite heights, chunk_cells 8/16/32/64/128 required"}
@@ -192,31 +200,45 @@ load :: proc(root, path: string) -> (result: Data, watched_heightmap: string, er
 		for &h,i in heights {h = d.height_offset + f32(pixels[i])/65535*d.height_scale}
 		stbi.image_free(pixels)
 	} else {delete(heights); return {},d.heightmap,"heightmap must be grayscale PNG or unsigned little-endian .r16"}
+	tint: []u8
+	if d.tint != "" {
+		if watched_tint != nil {watched_tint^ = d.tint}
+		tint, error = load_tint(resolve(root,d.tint), d.resolution)
+		if error != "" {delete(heights); return {},d.heightmap,error}
+	}
 	owned := d
 	owned.heightmap,_ = strings.clone(d.heightmap)
 	owned.material,_ = strings.clone(d.material)
+	owned.tint,_ = strings.clone(d.tint)
 	owned.blend = clone_blend(d.blend)
 	clone_layer_fields(&owned,d)
 	owned.details=clone_details(d.details)
-	return {owned,heights},d.heightmap,""
+	return {description=owned, heights=heights, tint=tint},d.heightmap,""
 }
 
 clone :: proc(data: Data) -> Data {
 	result := data
 	result.description.heightmap,_ = strings.clone(data.description.heightmap)
 	result.description.material,_ = strings.clone(data.description.material)
+	result.description.tint,_ = strings.clone(data.description.tint)
 	result.description.blend = clone_blend(data.description.blend)
 	clone_layer_fields(&result.description,data.description)
 	result.description.details=clone_details(data.description.details)
 	result.heights = make([]f32,len(data.heights))
 	copy(result.heights,data.heights)
+	if len(data.tint) > 0 {
+		result.tint = make([]u8,len(data.tint))
+		copy(result.tint,data.tint)
+	}
 	return result
 }
 
 destroy :: proc(data: ^Data) {
 	delete(data.heights)
+	delete(data.tint)
 	delete(data.description.heightmap)
 	delete(data.description.material)
+	delete(data.description.tint)
 	delete(data.description.blend.grass)
 	delete(data.description.blend.dirt)
 	delete(data.description.blend.rock)

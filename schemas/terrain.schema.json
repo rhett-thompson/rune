@@ -5,9 +5,12 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["heightmap", "resolution"],
+  "if": {"required": ["tint"]},
+  "then": {"required": ["layers"], "properties": {"layers": {"minItems": 1}}},
   "properties": {
     "$schema": {"type": "string"},
     "heightmap": {"type": "string", "minLength": 1, "description": "Project-relative grayscale PNG or unsigned little-endian r16 path. Rows run along +Z, columns along +X."},
+    "tint": {"type": "string", "minLength": 1, "description": "Optional RGB or RGBA image matching resolution. Display-space RGB modulates layer albedo per vertex. Alpha is ignored. Requires at least one layer."},
     "resolution": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 2, "maximum": 513}, "description": "Sample counts [width, height], including the last row/column."},
     "size": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 0.01, "maximum": 100000}, "default": [256,256]},
     "height_scale": {"type": "number", "minimum": 0, "maximum": 100000, "default": 32},

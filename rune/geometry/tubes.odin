@@ -8,7 +8,8 @@ import "core:math/linalg"
 // on failure. The path needs at least two distinct consecutive points; exact
 // reversals cannot define a bend ring. Callers own mesh's persistent allocations.
 append_tube :: proc(mesh: ^Mesh, points: [][3]f32, radius: f32, sides: int = 8, color: [4]u8 = {255,255,255,255}) -> bool {
-	if mesh==nil || len(points)<2 || len(points)>65536 || sides<3 || sides>64 || !(radius>0 && radius<=1e6) {return false}
+	// A generated tube has no authored UVs. Do not leave a partial channel.
+	if mesh==nil || len(mesh.uvs)!=0 || len(points)<2 || len(points)>65536 || sides<3 || sides>64 || !(radius>0 && radius<=1e6) {return false}
 	if len(mesh.vertices)>0 || len(mesh.indices)>0 {if !valid(mesh^) {return false}}
 	vertex_count:=len(points)*sides+2*(sides+1)
 	index_count:=(len(points)-1)*sides*6+2*sides*3

@@ -14,6 +14,7 @@ Vertex :: struct {
 Mesh :: struct {
 	vertices: [dynamic]Vertex,
 	indices: [dynamic]u32,
+	uvs: [dynamic][2]f32, // Empty for planar projection, otherwise one UV per vertex.
 }
 Volume :: struct {
 	size: [3]int,
@@ -23,7 +24,7 @@ Volume :: struct {
 }
 
 destroy_mesh :: proc(mesh: ^Mesh) {
-	delete(mesh.vertices); delete(mesh.indices); mesh^ = {}
+	delete(mesh.vertices); delete(mesh.indices); delete(mesh.uvs); mesh^ = {}
 }
 
 cell :: proc(volume: Volume, p: [3]int) -> u8 {
@@ -123,6 +124,9 @@ surface_region_unchecked :: proc(volume: Volume, colors: [] [4]u8, low,high: [3]
 
 valid :: proc(mesh: Mesh) -> bool {
 	if len(mesh.vertices)==0 || len(mesh.vertices)>1000000 || len(mesh.indices)==0 || len(mesh.indices)%3!=0 || len(mesh.indices)>6000000 {return false}
+	if len(mesh.uvs)!=0 && len(mesh.uvs)!=len(mesh.vertices) {return false}
+	// The R3D vertex format packs each texture coordinate as a half float.
+	for uv in mesh.uvs {for n in uv {if !(abs(n)<=65504) {return false}}}
 	for vertex in mesh.vertices {
 		for n in vertex.position {if !(n >= -1e6 && n <= 1e6) {return false}}
 		for n in vertex.normal {if !(n >= -1 && n <= 1) {return false}}

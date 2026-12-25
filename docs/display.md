@@ -62,6 +62,15 @@ are not persisted across application launches.
 
 ## Startup visibility
 
+Check the success flag from `rune.init(path)` or `rune.init_project()` before
+starting a renderer. If raylib returns from window creation without a ready
+window, Rune reports the failure on stderr, releases startup resources and
+returns an empty engine and `false`. No shutdown call is needed on failure.
+Even hidden and deferred windows require a working display and graphics context.
+Raylib's default logger can terminate the process on a fatal error inside
+`InitWindow`, before control returns to Rune. Rune leaves the application's
+raylib logging policy intact.
+
 Rune creates the native window hidden while fitting its size and applying the
 project's mode. By default, `rune.init(path)` and `rune.init_project()` reveal it
 before returning. To keep asset loading and saved display preferences hidden,
@@ -389,6 +398,14 @@ backends still require native validation.
 `--deferred-startup-runtime` checks hidden initialization, preference changes,
 and reveal after drawing. A passing lifecycle check alone does not prove that
 every desktop compositor presents the first frame without a flash.
+
+Run `--unavailable-display` alone with an unreachable display to check the
+failure path. For example, on Linux with the X11 backend use
+`DISPLAY= ./build/window_validation --unavailable-display`. The test process
+disables raylib's fatal logger so initialization can return to Rune. Look for
+Rune's window failure message and a passing check for an empty engine.
+The serial core tests cover cleanup with and without input and workers
+without needing a desktop.
 
 `--hidden-runtime` exercises persistent hidden startup in both engine-owned
 loops, requested/native mode reporting, repeated hide/show, fullscreen

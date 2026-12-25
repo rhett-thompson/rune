@@ -154,6 +154,12 @@ run :: proc() {
 	expect(width==320 && height==240,"foreground capture preserves the shared renderer resolution")
 	corner:=rl.GetImageColor(before,8,8)
 	expect(corner.a==0,"uncovered foreground pixels retain zero coverage")
+	default_near,default_far:=rlgl.GetCullDistanceNear(),rlgl.GetCullDistanceFar()
+	s.settings.near,s.settings.far=0.1,0.5
+	clipped:=capture_view(&s); defer rl.UnloadImage(clipped)
+	expect(coverage(before)>0 && coverage(clipped)==0,"The independent far plane clips foreground geometry")
+	expect(rlgl.GetCullDistanceNear()==default_near && rlgl.GetCullDistanceFar()==default_far,"Foreground clip distances stay local to the view")
+	s.settings.near,s.settings.far=0,0
 	s.settings.post_processing.ssao.enabled=true
 	on:=capture_view(&s); defer rl.UnloadImage(on)
 	mean,peak:=patch_dimming(before,on,CAMERA,{0.13,-0.1,-0.975},{0.24,0.1,-0.975})

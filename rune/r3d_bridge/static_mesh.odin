@@ -38,7 +38,9 @@ release_static_meshes :: proc(ctx: ^Context) {
 prepare_static_meshes :: proc(ctx: ^Context, world: ^ecs.World) {
 	if ctx.static_mesh_generation!=world.generation {release_static_meshes(ctx); ctx.static_mesh_generation=world.generation}
 	removed := make([dynamic]ecs.Entity,context.temp_allocator)
-	for entity in ctx.static_meshes {if _,ok:=world.static_meshes[entity]; !ok {append(&removed,entity)}}
+	for entity in ctx.static_meshes {
+		if state,ok:=world.static_meshes[entity]; !ok || state.collision_only {append(&removed,entity)}
+	}
 	for entity in removed {
 		cache:=ctx.static_meshes[entity]
 		r3d.UnloadMesh(cache.mesh); release_occlusion_faces(&cache)
@@ -46,15 +48,24 @@ prepare_static_meshes :: proc(ctx: ^Context, world: ^ecs.World) {
 		if !cache.occlusion_excluded {ctx.occlusion.dirty=true}
 	}
 	for entity,state in world.static_meshes {
+		if state.collision_only {continue}
 		old,replacing:=ctx.static_meshes[entity]
 		if replacing && old.revision==state.revision {continue}
 		vertices:=make([]r3d.Vertex,len(state.data.vertices))
+		authored:=len(state.data.uvs)>0
 		for v,i in state.data.vertices {
 			n:=v.normal
 			uv,tangent:=static_mesh_projection(v.position,n)
+			if authored {uv=state.data.uvs[i]}
 			vertices[i]=r3d.MakeVertex(v.position,uv,n,tangent,rl.Color{v.color[0],v.color[1],v.color[2],v.color[3]})
 		}
-		mesh:=r3d.LoadMesh(.TRIANGLES,{vertices=raw_data(vertices),indices=raw_data(state.data.indices),vertexCount=i32(len(vertices)),indexCount=i32(len(state.data.indices)),vertexCapacity=i32(len(vertices)),indexCapacity=i32(len(state.data.indices))},nil)
+		data:=r3d.MeshData{vertices=raw_data(vertices),indices=raw_data(state.data.indices),
+			vertexCount=i32(len(vertices)),indexCount=i32(len(state.data.indices)),
+			vertexCapacity=i32(len(vertices)),indexCapacity=i32(len(state.data.indices))}
+		// Run on the graphics owner. R3D uses its shared scratch stack to derive
+		// tangents and handedness from the packed UVs that the shader receives.
+		if authored {r3d.GenMeshDataTangents(&data,.TRIANGLES)}
+		mesh:=r3d.LoadMesh(.TRIANGLES,data,nil)
 		delete(vertices)
 		if !r3d.IsMeshValid(mesh) {continue}
 		mesh.shadowCastMode=.ON_DOUBLE_SIDED
@@ -136,7 +147,10 @@ static_mesh_opacity_material :: proc(base:r3d.Material,opacity:f32) -> r3d.Mater
 
 submit_static_mesh :: proc(ctx:^Context,world:^ecs.World,manager:^assets.Asset_Manager,entity:ecs.Entity,cache:Static_Mesh_Cache,transform:rl.Matrix,uncached_pose:^ecs.Transform=nil,shadow_only:=false) {
 	opacity:=f32(1)
-	if state,found:=world.static_meshes[entity]; found {opacity=state.opacity}
+	if state,found:=world.static_meshes[entity]; found {
+		if state.collision_only {return}
+		opacity=state.opacity
+	}
 	if opacity<=0 {return}
 	material:=r3d.GetDefaultMaterial()
 	mesh:=cache.mesh

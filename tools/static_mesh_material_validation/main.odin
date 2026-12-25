@@ -34,6 +34,7 @@ sample :: proc(ctx:^bridge.Context,w:^ecs.World,manager:^assets.Asset_Manager) -
 
 validate_runtime :: proc() {
 	rl.SetConfigFlags({.WINDOW_HIDDEN}); rl.InitWindow(320,240,"Static mesh material validation"); defer rl.CloseWindow()
+	assert(rl.IsWindowReady(),"runtime validation requires a graphics context")
 	ctx,ok:=bridge.init("build",320,240); assert(ok); defer bridge.shutdown(&ctx)
 	manager:=assets.init("build"); defer assets.shutdown(&manager)
 	registry:=ecs.init_registry(); defer ecs.destroy_registry(&registry)
@@ -91,6 +92,7 @@ validate_runtime :: proc() {
 	validate_instancing(&ctx,&registry,&manager)
 	validate_instanced_shadows(&ctx,&registry,&manager)
 	validate_model_mesh_materials(&ctx,&registry,&manager)
+	validate_static_uv_and_collision(&ctx,&registry,&manager)
 }
 
 validate_static_shadow_pixels :: proc(ctx:^bridge.Context,registry:^ecs.Component_Registry,manager:^assets.Asset_Manager) {

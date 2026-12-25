@@ -112,6 +112,10 @@ try {
     run(["git", "-C", source, "apply", "--check", portabilityPatch]);
     run(["git", "-C", source, "apply", portabilityPatch]);
     run(["git", "-C", source, "apply", "--reverse", "--check", portabilityPatch]);
+    var sceneOutputPatch = fs.BuildPath(nativeRoot, "scene-output.patch");
+    run(["git", "-C", source, "apply", "--check", sceneOutputPatch]);
+    run(["git", "-C", source, "apply", sceneOutputPatch]);
+    run(["git", "-C", source, "apply", "--reverse", "--check", sceneOutputPatch]);
     var headerRoot = fs.BuildPath(work, "headers"); mkdir(headerRoot);
     for (var i = 0; i < headers.length; ++i) fs.CopyFile(fs.BuildPath(raylibHeaders, headers[i]), fs.BuildPath(headerRoot, headers[i]), true);
     fs.CopyFile(fs.BuildPath(nativeRoot, "r3d_config.h"), fs.BuildPath(headerRoot, "r3d_config.h"), true);

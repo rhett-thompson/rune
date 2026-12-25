@@ -65,5 +65,7 @@ when PRE_TRANSPARENCY_SHADERS_SUPPORTED {
 		get_bloom_full_resolution :: proc() -> bool ---
 		@(link_name="RuneR3D_SwapOutputAntiAliasingShader")
 		swap_output_anti_aliasing_shader :: proc(shader: ^r3d.ScreenShader) -> ^r3d.ScreenShader ---
+		@(link_name="Rune_R3D_EndColorOnly")
+		end_color_only :: proc() ---
 	}
 }

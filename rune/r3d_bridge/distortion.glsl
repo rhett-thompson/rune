@@ -1,5 +1,6 @@
 // Two ellipsoids per matrix: center/strength, inverse radius/packed phase.
 // The native user-uniform parser supports sixteen uniforms, but no uniform arrays.
+uniform sampler2D u_tiles;
 uniform mat4 u_volumes0;
 uniform mat4 u_volumes1;
 uniform mat4 u_volumes2;
@@ -38,6 +39,13 @@ mat4 distortionPair(int pair) {
 
 void fragment() {
     COLOR=FetchColor(PIXCOORD);
+    // A bit only admits a candidate. Keep the original per-pixel projection,
+    // depth rejection, overlap order and displacement limits for admitted rays.
+    ivec2 grid=textureSize(u_tiles,0);
+    ivec2 tile=clamp(ivec2(TEXCOORD*vec2(grid)),ivec2(0),grid-1);
+    uvec4 bits=uvec4(texelFetch(u_tiles,tile,0)*255.0+0.5);
+    uint mask=bits.x | (bits.y<<8u) | (bits.z<<16u) | (bits.w<<24u);
+    if(mask==0u) return;
     vec4 unprojected=MATRIX_INV_PROJECTION*vec4(TEXCOORD*2.0-1.0,1.0,1.0);
     vec3 viewRay=PROJECTION_MODE==1 ? vec3(0.0,0.0,-1.0) : normalize(unprojected.xyz);
     vec3 ray=mat3(MATRIX_INV_VIEW)*viewRay;
@@ -48,7 +56,10 @@ void fragment() {
     vec2 total=vec2(0.0);
     float foregroundDepth=0.0;
     float maxDisplacementPixels=4.0;
-    for(int i=0;i<32;i++) {
+    for(int i=0;i<32 && mask!=0u;i++) {
+        bool present=(mask&1u)!=0u;
+        mask>>=1u;
+        if(!present) continue;
         mat4 pair=distortionPair(i/2);
         vec4 center=pair[(i%2)*2];
         vec4 shape=pair[(i%2)*2+1];

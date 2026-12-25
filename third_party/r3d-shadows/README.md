@@ -11,8 +11,9 @@ changes are in [stable-projection.patch](stable-projection.patch),
 [ambient-effects.patch](ambient-effects.patch),
 [bloom-resolution.patch](bloom-resolution.patch),
 [output-antialiasing.patch](output-antialiasing.patch),
-[output-color.patch](output-color.patch), and
-[shader-portability.patch](shader-portability.patch). Rune's bridge loads the included
+[output-color.patch](output-color.patch),
+[shader-portability.patch](shader-portability.patch), and
+[scene-output.patch](scene-output.patch). Rune's bridge loads the included
 objects on Windows AMD64 and Linux AMD64. They replace four members of the
 bundled native archive without modifying the r3d-odin submodule or its bindings.
 Other targets use the upstream renderer.
@@ -35,6 +36,17 @@ and let a failed compilation report success. The patch unwinds the source
 stack once and returns failure, allowing material reload to retain the last
 working shader. The material validator intentionally sends an undeclared
 vertex input to the GPU to check this path.
+
+The scene output patch uses zero reflection levels to signal an absent SSR
+target. Composition then adds diffuse and specular directly and skips the
+albedo, ORM and reflection reads. The existing calculation remains active
+when an SSR target is present.
+
+`Scene3D_Settings.color_only_presentation` opts into a color blit for views
+with no later depth consumers. It applies to a full window at 1:1 or an
+integral nearest upscale. Crops, other filters, offscreen destinations,
+multisampled windows and Rune debug geometry keep the existing presentation
+path. The scene depth buffer and all internal passes remain available.
 
 Full-resolution bloom evaluates the existing highlight prefilter at each scene
 pixel. It retains the half-resolution mip chain and its filter offsets for the
@@ -176,6 +188,12 @@ version directives; include fragments such as `include/user/scene.vert` must
 never replace the same-named scene entry point.
 
 ## Validation
+
+`tools/post_processing_validation --runtime` compares overlapping distortion
+volumes against the untiled reference before and after opting into color-only
+presentation. The 320×240 tilted-block fixture matched every pixel at 50%
+and 100% scale on Windows AMD64 with Intel Arc Graphics (32.0.101.8991).
+The Linux AMD64 objects were cross-compiled.
 
 On Windows AMD64 with Intel Arc Graphics and GLSL 3.30 (32.0.101.8991),
 `tools/material_shader_validation --runtime` retained the previous material

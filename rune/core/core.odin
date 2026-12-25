@@ -244,6 +244,26 @@ project_allocator :: proc(project: ^Project) -> mem.Allocator {
 // Defer showing the native window until run presents its first complete frame.
 // Custom loops finish startup with show_window after their first EndDrawing.
 init :: proc(project_path: string, defer_window_show: bool = false) -> (Engine, bool) {
+	return init_with_window(project_path, defer_window_show, open_project_window)
+}
+
+@(private)
+open_project_window :: proc(settings: Window_Settings) {
+	title, _ := strings.clone_to_cstring(settings.title)
+	defer delete(title)
+	// Configure geometry and display mode before exposing the native surface.
+	// Always set this explicitly: raylib retains flags across CloseWindow.
+	flags: rl.ConfigFlags = {.WINDOW_HIDDEN}
+	if settings.msaa_4x {flags += {.MSAA_4X_HINT}}
+	if settings.high_dpi {flags += {.WINDOW_HIGHDPI}}
+	if settings.resizable {flags += {.WINDOW_RESIZABLE}}
+	if settings.vsync {flags += {.VSYNC_HINT}}
+	rl.SetConfigFlags(flags)
+	rl.InitWindow(settings.width, settings.height, title)
+}
+
+@(private)
+init_with_window :: proc(project_path: string, defer_window_show: bool, open_window: proc(settings: Window_Settings)) -> (Engine, bool) {
 	absolute_path, path_error := pathutil.absolute(project_path, context.temp_allocator)
 	if path_error != nil {return {}, false}
 	project, ok := load_project(absolute_path)
@@ -299,17 +319,17 @@ init :: proc(project_path: string, defer_window_show: bool = false) -> (Engine, 
 			return {}, false
 		}
 	}
-	title, _ := strings.clone_to_cstring(project.window.title)
-	defer delete(title)
-	// Configure geometry and display mode before exposing the native surface.
-	// Always set this explicitly: raylib retains flags across CloseWindow.
-	flags: rl.ConfigFlags = {.WINDOW_HIDDEN}
-	if project.window.msaa_4x {flags += {.MSAA_4X_HINT}}
-	if project.window.high_dpi {flags += {.WINDOW_HIGHDPI}}
-	if project.window.resizable {flags += {.WINDOW_RESIZABLE}}
-	if project.window.vsync {flags += {.VSYNC_HINT}}
-	rl.SetConfigFlags(flags)
-	rl.InitWindow(project.window.width, project.window.height, title)
+	open_window(project.window)
+	// InitWindow can return without a graphics context. Even window setup
+	// and normal shutdown assume a live backend at this point.
+	if !rl.IsWindowReady() {
+		fmt.eprintln("Rune could not create a window. Check the display and graphics driver.")
+		jobs.destroy(worker_pool)
+		input.destroy(&input_data)
+		ecs.destroy_registry(&registry)
+		destroy_project(&project)
+		return {}, false
+	}
 	reset_window_mode()
 	initial_window_size, initial_window_position := fit_window_to_monitor()
 	// SetConfigFlags ORs flags retained after CloseWindow. Apply both states so

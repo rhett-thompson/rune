@@ -52,12 +52,13 @@ depth_pass_filter_effective :: proc(world:^ecs.World,filter:Depth_Pass_Filter) -
 @(private)
 depth_subtree_has_geometry :: proc(world:^ecs.World,entity:ecs.Entity) -> bool {
 	if !ecs.is_enabled(world,entity) {return false}
+	// The installed mesh supplies geometry even without a MeshRenderer.
+	// A "static" material alone, or a physics-only mesh, draws nothing.
+	if state,installed:=world.static_meshes[entity];installed && !state.collision_only {return true}
 	if mesh,found:=ecs.get_mesh_renderer(world,entity);found {
-		switch mesh.primitive {case "cube","plane","quad","static":return true}
+		switch mesh.primitive {case "cube","plane","quad":return true}
 	}
-	if _,found:=ecs.get_sphere_renderer(world,entity);found {return true}
-	if _,found:=ecs.get_model_renderer(world,entity);found {return true}
-	if _,found:=ecs.get_terrain(world,entity);found {return true}
+	if has_other_depth_renderer(world,entity) {return true}
 	for child in ecs.child_entities(world,entity) {if depth_subtree_has_geometry(world,child) {return true}}
 	return false
 }
@@ -90,22 +91,24 @@ load_depth_pass_target :: proc(width,height:i32) -> rl.RenderTexture2D {
 // forward surfaces retain their existing non-occluding behavior in that buffer.
 // Geometry hidden behind an excluded object is drawn into the new depth view;
 // the ordinary scene depth and shader chains remain untouched after return.
-render_scene_depth :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.World,manager:^assets.Asset_Manager,camera:rl.Camera3D,filter:Depth_Pass_Filter,material_time:f32) -> bool {
-	return render_scene_depth_internal(view,ctx,world,manager,camera,filter,material_time,false)
-}
-
-@(private)
-render_scene_depth_internal :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.World,manager:^assets.Asset_Manager,camera:rl.Camera3D,filter:Depth_Pass_Filter,material_time:f32,prepared:bool) -> bool {
+// Pass the consuming camera's near and far values. Zero inherits rlgl per plane.
+render_scene_depth :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.World,manager:^assets.Asset_Manager,camera:rl.Camera3D,filter:Depth_Pass_Filter,material_time:f32,near:f32=0,far:f32=0) -> bool {
 	if view==nil {return false}
 	view.valid=false
 	if ctx==nil || !ctx.initialized || world==nil || active_render_view_3d || !depth_pass_filter_effective(world,filter) {return false}
+	native,valid:=native_camera_3d(camera,near,far)
+	if !valid {return false}
+	return render_scene_depth_internal(view,ctx,world,manager,native,filter,material_time,false)
+}
+
+@(private)
+render_scene_depth_internal :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.World,manager:^assets.Asset_Manager,camera:r3d.Camera,filter:Depth_Pass_Filter,material_time:f32,prepared:bool) -> bool {
+	if active_render_view_3d {return false}
 	if math.is_nan(material_time) || math.is_inf(material_time) {return false}
 	when !PRE_TRANSPARENCY_SHADERS_SUPPORTED {return false}
 	width,height:i32
 	r3d.GetResolution(&width,&height)
 	if width<=0 || height<=0 {return false}
-	near_distance,far_distance:=rlgl.GetCullDistanceNear(),rlgl.GetCullDistanceFar()
-	if !(near_distance>0 && far_distance>near_distance) || math.is_inf(far_distance) {return false}
 	if view.target.texture.width!=width || view.target.texture.height!=height {
 		if view.target.id!=0 {rl.UnloadRenderTexture(view.target)}
 		view.target=load_depth_pass_target(width,height)
@@ -132,7 +135,7 @@ render_scene_depth_internal :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.W
 	if !prepared {prepare_static_groups(ctx,world);prepare_render_cache(ctx,world)}
 	excluded:=make(map[ecs.Entity]bool,context.temp_allocator)
 	for root in filter.ignored_subtrees {depth_mark_subtree(world,root,&excluded)}
-	r3d.BeginPro({camera=r3d.CameraFromRL(camera),target=view.target})
+	r3d.BeginPro({camera=camera,target=view.target})
 	// Reuse transforms and frustum clusters, but never normal CPU occlusion:
 	// removing one occluder may expose architecture hidden in the main view.
 	frustum:=r3d.GetFrustum()
@@ -178,7 +181,7 @@ render_scene_depth_internal :: proc(view:^Depth_Pass3D,ctx:^Context,world:^ecs.W
 	if !captured || depth.id==0 || depth.width!=width || depth.height!=height {return false}
 	// The native depth-only shader preserves cutouts and deformation. Convert
 	// its hardware depth immediately, before the main view overwrites it.
-	projection:=[3]f32{f32(near_distance),f32(far_distance),1 if camera.projection==.ORTHOGRAPHIC else 0}
+	projection:=[3]f32{f32(camera.nearPlane),f32(camera.farPlane),1 if camera.projection==.ORTHOGRAPHIC else 0}
 	rl.SetShaderValue(view.copy_shader,view.projection_location,&projection,.VEC3)
 	rl.BeginTextureMode(view.target)
 	rl.BeginShaderMode(view.copy_shader)

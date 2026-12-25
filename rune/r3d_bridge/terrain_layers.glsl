@@ -4,6 +4,7 @@ uniform sampler2D u_layers_b;
 uniform sampler2D u_parameters;
 uniform sampler2D u_controls;
 uniform vec4 u_terrain;
+uniform float u_control_max_lod;
 varying vec3 v_terrain_position;
 varying vec3 v_terrain_normal;
 varying vec3 v_normal_x;
@@ -87,12 +88,22 @@ float band(vec4 range, float value) {
     return ramp(range.x,range.y,value) * (1.0-ramp(range.z,range.w,value));
 }
 vec4 parameter(int layer, int row) {return texelFetch(u_parameters,ivec2(layer,row),0);}
-vec4 control_group(vec2 uv, int group) {
-    // Clamp within the tile so bilinear filtering never crosses into another map.
-    vec2 grid = vec2(u_terrain.w>1.0 ? 2.0 : 1.0, u_terrain.w>2.0 ? 2.0 : 1.0);
-    vec2 half_texel = 0.5 * grid / vec2(textureSize(u_controls,0));
-    vec2 p = clamp(uv,half_texel,1.0-half_texel);
-    return textureLod(u_controls,(vec2(group%2,group/2)+p)/grid,0.0);
+vec4 control_level(vec2 uv, int group, int lod) {
+    // Match control_level in terrain_control_mips.odin. Clamp each mip
+    // separately so bilinear footprints never cross a map boundary.
+    ivec2 size = textureSize(u_controls,lod);
+    int groups = int(u_terrain.w);
+    int columns = size.y==1 ? groups : min(size.x,min(groups,2));
+    ivec2 tile = size / ivec2(columns,(groups+columns-1)/columns);
+    vec2 p = clamp(uv*vec2(tile),vec2(0.5),vec2(tile)-0.5);
+    p += vec2(ivec2(group%columns,group/columns)*tile);
+    return textureLod(u_controls,p/vec2(size),float(lod));
+}
+vec4 control_group(vec2 uv, int group, float lod) {
+    int low = int(floor(lod));
+    vec4 first = control_level(uv,group,low);
+    if (lod==float(low)) return first;
+    return mix(first,control_level(uv,group,low+1),fract(lod));
 }
 void accumulate(sampler2D atlas, int slot, int layer, float weight,
                 vec3 position, vec3 dx, vec3 dy, vec3 projections,
@@ -113,10 +124,14 @@ void fragment() {
     float slope=degrees(acos(clamp(n.y,0.0,1.0)));
     vec2 uv=v_terrain_position.xz/u_terrain.xy;
     vec4 controls=vec4(1);
+    vec2 grid=vec2(u_terrain.w>1.0 ? 2.0 : 1.0, u_terrain.w>2.0 ? 2.0 : 1.0);
+    vec2 texels=vec2(textureSize(u_controls,0))/grid/u_terrain.xy;
+    float footprint=max(length(dx.xz*texels),length(dy.xz*texels));
+    float control_lod=min(log2(max(footprint,1.0)),u_control_max_lod);
     float weights[16]; float total=0.0;
     int count=int(u_terrain.z);
     for (int i=0;i<count;++i) {
-        if (u_terrain.w>0.5 && i%4==0) controls=control_group(uv,i/4);
+        if (u_terrain.w>0.5 && i%4==0) controls=control_group(uv,i/4,control_lod);
         vec4 layer=parameter(i,3);
         float w=layer.z;
         if (u_terrain.w>0.5 && layer.w!=1.0) w *= controls[i%4];

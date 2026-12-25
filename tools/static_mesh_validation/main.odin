@@ -33,6 +33,11 @@ main :: proc() {
 	for _ in 0..<60 {ecs.physics_3d_update(&world,1.0/60)}
 	state,_:=ecs.get_character_controller_3d_state(&world,actor)
 	assert(state.grounded,"motor grounds on runtime triangle mesh")
+	assert(ecs.set_static_collision_mesh(&world,entity,mesh))
+	assert(ecs.memory_stats(&world).static_mesh_bytes==0,"collision-only ground has no retained render geometry")
+	for _ in 0..<10 {ecs.physics_3d_update(&world,1.0/60)}
+	state,_=ecs.get_character_controller_3d_state(&world,actor)
+	assert(state.grounded,"a collision-only replacement still supports the capsule")
 	assert(ecs.set_enabled(&world,entity,false))
 	_,found=ecs.physics_3d_raycast(&world,{0,3,0},{0,-5,0}); assert(!found)
 	assert(ecs.set_enabled(&world,entity,true))

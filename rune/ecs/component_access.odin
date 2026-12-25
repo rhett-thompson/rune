@@ -444,7 +444,7 @@ set_camera_3d :: proc(
 	entity: Entity,
 	value: Camera3D,
 ) -> bool {
-	if !has_component_data(world, entity, "Camera3D") {return false}
+	if !has_component_data(world, entity, "Camera3D") || !component_value_valid(value) {return false}
 	commit_component_value(world, entity, "Camera3D", &world.cameras_3d, value)
 	return true
 }

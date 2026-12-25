@@ -203,6 +203,20 @@ validate_layer_references :: proc() {
 	validation.validate_scene_at(&report,"build/terrain-layer.scene.json",nil,".")
 	assert(len(report.diagnostics)==2,"validate both missing material and image layer references")
 	assert(report.diagnostics[0].path=="$.blend.grass" && report.diagnostics[1].path=="$.blend.dirt","diagnostics identify terrain layer fields")
+	d.blend=terrain.default_blend()
+	layer:=terrain.default_layer()
+	layer.material="examples/terrain_3d/assets/rock.material.json"
+	d.layers={layer}
+	d.tint="tools/terrain_validation/fixtures/eight-bit.png"
+	bytes,_=json.marshal(d,allocator=context.temp_allocator)
+	assert(write_fixture("build/terrain-layers.terrain.json",bytes)==nil)
+	validation.validate_scene_at(&report,"build/terrain-layer.scene.json",nil,".")
+	assert(len(report.diagnostics)==3 && report.diagnostics[2].path=="$.tint","invalid color channels identify the tint field")
+	d.tint="tools/terrain_validation/fixtures/color.png"
+	bytes,_=json.marshal(d,allocator=context.temp_allocator)
+	assert(write_fixture("build/terrain-layers.terrain.json",bytes)==nil)
+	validation.validate_scene_at(&report,"build/terrain-layer.scene.json",nil,".")
+	assert(len(report.diagnostics)==3,"matching RGB tint is valid")
 	fmt.println("PASS terrain material/image layer reference validation")
 }
 

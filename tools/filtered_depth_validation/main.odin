@@ -92,6 +92,49 @@ box :: proc(w:^ecs.World,r:^ecs.Component_Registry,position,size:[3]f32,material
 	return e
 }
 
+validate_clip_planes :: proc(ctx:^bridge.Context,w:^ecs.World,manager:^assets.Asset_Manager,camera:ecs.Entity,profile:^ecs.PostProcessing,filter:bridge.Depth_Pass_Filter) {
+	original,_:=ecs.get_camera_3d(w,camera)
+	clipped:=original
+	clipped.near,clipped.far=0.5,6
+	assert(ecs.set_camera_3d(w,camera,clipped))
+	wall:=rl.BoundingBox{{-1,-1,-8.1},{1,1,-7.9}}
+	short,valid:=bridge.scene_sampling_frustum(ctx,w,75)
+	assert(valid && !r3d.FrustumIntersectsBoundingBox(&short,wall),"The pre-draw frustum must honor the current far plane")
+	_,depth:=scene_frame(ctx,w,manager,profile,filter,true,"clip-short")
+	assert(abs(depth-3.9)<0.08 && ctx.filtered_depth.valid)
+	assert(abs(read_depth(ctx.filtered_depth.target.texture,{0,0,-8})-6)<0.02,"A clipped wall leaves the camera's far distance in filtered depth")
+	clipped.far=12
+	assert(ecs.set_camera_3d(w,camera,clipped))
+	extended,available:=bridge.scene_sampling_frustum(ctx,w,75)
+	assert(available && r3d.FrustumIntersectsBoundingBox(&extended,wall),"Pre-draw culling cannot reuse last frame's clip range")
+	_,_=scene_frame(ctx,w,manager,profile,filter,true,"clip-extended")
+	assert(ctx.filtered_depth.valid && abs(read_depth(ctx.filtered_depth.target.texture,{0,0,-8})-7.9)<0.08,
+		"The auxiliary draw and depth decoder must use the same per-camera planes")
+	// Inheriting the far distance can invalidate an otherwise legal component.
+	invalid:=clipped
+	invalid.near,invalid.far=101,0
+	assert(ecs.set_camera_3d(w,camera,invalid))
+	_,resolved:=bridge.scene_sampling_frustum(ctx,w,0)
+	assert(!resolved)
+	rl.BeginDrawing()
+	assert(!bridge.draw_scene_with_filtered_depth(ctx,w,manager,{post_processing_override=profile},filter))
+	rl.EndDrawing()
+	assert(!ctx.filtered_depth.valid,"A rejected camera cannot expose stale auxiliary depth")
+	clipped.near=6
+	assert(ecs.set_camera_3d(w,camera,clipped))
+	color,wall_depth:=scene_frame(ctx,w,manager,profile,filter,true,"clip-near")
+	assert(color.b>color.r*2 && abs(wall_depth-7.9)<0.08,"The near plane clips the beam but leaves the rear wall")
+	assert(ctx.frame_stats.filtered_depth_frustum_skipped && !ctx.filtered_depth.valid,"The clipped beam does not require auxiliary depth")
+	rl.BeginDrawing()
+	previous:=rlgl.GetMatrixProjection()
+	assert(bridge.draw_scene_ex(ctx,w,manager,{grid_slices=4,sampling_fovy=75}))
+	assert(rlgl.GetMatrixProjection()==previous,"The debug grid restores the projection after a cropped draw")
+	rl.EndDrawing()
+	assert(ecs.set_camera_3d(w,camera,original))
+	assert(abs(rlgl.GetCullDistanceNear()-0.1)<0.00001 && rlgl.GetCullDistanceFar()==100,"Scene draws leave rlgl clip distances unchanged")
+	fmt.println("Per-camera pre-draw, main, auxiliary, and clipping isolation checks passed")
+}
+
 main :: proc() {
 	assert(os.make_directory_all(OUTPUT)==nil || os.is_dir(OUTPUT))
 	// Emissive lit materials write opaque depth before pre-transparency effects,
@@ -154,6 +197,7 @@ main :: proc() {
 	assert(ctx.filtered_depth.valid && ctx.filtered_depth.target.id!=0,"the shaft consumer must use the opt-in filtered depth")
 	assert(ctx.frame_stats.filtered_depth_props_submitted==1 && ctx.frame_stats.filtered_depth_props_rejected==1,"auxiliary depth submits the visible rear wall and rejects the offscreen stock prop")
 	assert(ctx.frame_stats.prop_draws==2,"the main draw still submits both props to the native renderer")
+	validate_clip_planes(&ctx,&w,&manager,camera,&profile,filter)
 	// This point is on the red beam but above the included rear wall's projected
 	// silhouette. The shaft shader must see open sky there only in the filtered
 	// view; checking a texture alone would not prove sampler consumption.
@@ -228,9 +272,10 @@ main :: proc() {
 	renderer.material="wall.material.json";assert(ecs.set_mesh_renderer(&w,wall,renderer))
 	orthographic:=CAMERA;orthographic.projection=.ORTHOGRAPHIC;orthographic.fovy=6
 	rl.BeginDrawing()
-	assert(bridge.render_scene_depth(&view,&ctx,&w,&manager,orthographic,filter,0))
+	assert(bridge.render_scene_depth(&view,&ctx,&w,&manager,orthographic,filter,0,near=1,far=11))
 	rl.EndDrawing()
 	assert(abs(read_depth(view.target.texture,{0,0,-8})-7.9)<0.08,"orthographic hardware depth must linearize to view-space metres")
+	assert(!bridge.render_scene_depth(&view,&ctx,&w,&manager,orthographic,filter,0,near=11,far=11) && !view.valid)
 	bridge.destroy_depth_pass_3d(&view)
 	assert(view.target.id==0 && !view.valid,"destroying the depth pass must clear its target and validity")
 	fmt.println("Filtered-depth GPU geometry, rear-wall preservation, normal-depth isolation, alpha/prepass membership, cutouts, vertex deformation, perspective/orthographic depth, resize and cleanup passed")

@@ -327,10 +327,16 @@ render pixels. This is screen-space refraction of visible scene color; it cannot
 reveal surfaces hidden from the camera or distinguish the depth of transparent
 clouds, which do not write opaque depth.
 
+Rune projects the selected ellipsoids' enclosing boxes into a 64×48 tile mask.
+Each bit identifies a candidate volume. A box crossing a clip plane keeps all
+tiles. Empty tiles return the original scene color immediately. The mask only
+skips work, so the ray tests, animation, depth checks and displacement still use
+the scene's internal resolution.
+
 The bridge writes only the uniform matrices needed for those volumes and the
 shader's stop marker. `Render_Stats` reports the selected volume count, matrix
 writes, and CPU time in the uniform setter loop. Set `Context.distortion_mode`
-to `.Full_Uniforms` to compare with writing all sixteen matrices or
+to `.Full_Uniforms` for an untiled reference with all sixteen matrices or
 `.Disabled` to inspect the view without the effect.
 
 On Windows/Linux AMD64, distortion runs after fog and transparent clouds, before
@@ -340,7 +346,7 @@ chain. When three atmosphere passes, distortion, and a foreground overlay are al
 active there, the four-pass native stage limit moves only the foreground overlay
 to `POST`, after HDR effects and before output conversion. Its color remains
 visible but does not contribute to bloom in that case. The bridge clears its
-chains after each draw and releases the cached distortion shader at shutdown.
+chains after each draw and releases the cached shader and tile texture at shutdown.
 It owns `SCENE` while distortion or a foreground overlay is active, and owns
 `POST` during that compatibility overflow case.
 

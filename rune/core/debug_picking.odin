@@ -8,6 +8,15 @@ import "rune:render"
 import rl "vendor:raylib"
 import "vendor:raylib/rlgl"
 
+@(private)
+debug_camera_clip_planes :: proc(component: ecs.Camera3D) -> (f32, f32) {
+	n, f := f64(rlgl.CULL_DISTANCE_NEAR), f64(rlgl.CULL_DISTANCE_FAR)
+	if rl.IsWindowReady() {n, f = rlgl.GetCullDistanceNear(), rlgl.GetCullDistanceFar()}
+	near, far, valid := ecs.resolve_camera_clip_planes(component.near, component.far, n, f)
+	if !valid {return 0, 0}
+	return f32(near), f32(far)
+}
+
 // Inspect an object under a native logical screen point while the console is
 // open. Called on a left-button press, outside the console panel. Geometry and
 // camera queries borrow the currently bound World; selection retains only a
@@ -35,8 +44,7 @@ debug_pick_scene :: proc(engine: ^Engine, screen_point, screen_size, framebuffer
 		pose := ecs.world_transform_3d(world, camera_entity)
 		camera := rl.Camera3D{position = pose.position, target = component.target, up = component.up,
 			fovy = component.fovy, projection = rl.CameraProjection(component.projection)}
-		near, far := f32(0.01), f32(1000)
-		if rl.IsWindowReady() {near, far = f32(rlgl.GetCullDistanceNear()), f32(rlgl.GetCullDistanceFar())}
+		near, far := debug_camera_clip_planes(component)
 		origin, translation, valid := debug_pick_camera_ray(camera, point,
 			render.canvas_dimensions(engine.project.render_2d, screen_size), near, far)
 		if valid {

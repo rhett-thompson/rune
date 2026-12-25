@@ -27,6 +27,7 @@ validate_cmaa2_runtime :: proc(ctx: ^bridge.Context, registry: ^ecs.Component_Re
 	block := ecs.create_entity(&world)
 	assert(ecs.add(&world, registry, block, ecs.Transform{rotation = {0, 0, 14}, scale = {160, 80, 1}}))
 	assert(ecs.add(&world, registry, block, ecs.MeshRenderer{primitive = "cube", color = {255, 255, 255, 255}}))
+	validate_distortion_presentation(ctx, &world)
 
 	// Fill the caller's OUTPUT stage. All four passes must still execute while
 	// the bridge draws CMAA2 and after switching back to native anti-aliasing.

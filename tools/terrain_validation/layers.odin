@@ -23,6 +23,10 @@ validate_layer_list :: proc() {
 		`"layers":[{"material":"x","weight":-1}]`,
 		`"layers":[{"material":"x"}],"control_maps":["a.png","b.png"]`,
 		`"control_maps":["a.png"]`,
+		`"tint":"tools/terrain_validation/fixtures/color.png"`,
+		`"layers":[{"material":"x"}],"tint":null`,
+		`"layers":[{"material":"x"}],"tint":""`,
+		`"layers":[{"material":"x"}],"tint":"tools/terrain_validation/fixtures/eight-bit.png"`,
 		`"layers":[{"material":"x"}],"blend":{"grass":"a","dirt":"b","rock":"c"}`,
 	}) {
 		assert(write_fixture(path,fmt.tprint(prefix,fields,"}"))==nil)
@@ -140,6 +144,7 @@ validate_layer_rendering :: proc(ctx:^bridge.Context,manager:^assets.Asset_Manag
 	for control in controls {write_surface_map(control,rl.BLANK)}
 	assets.refresh(manager); pixel=blend_center_pixel(ctx,&w,manager)
 	assert(pixel==colors[0],"empty mask falls back to first layer")
+	validate_control_minification_and_tint(ctx,&w,manager,e,path,d)
 	// Restore the last channel and change its procedural normal map live.
 	write_surface_map(controls[3],{0,0,0,255})
 	assets.refresh(manager)
@@ -161,4 +166,68 @@ validate_layer_rendering :: proc(ctx:^bridge.Context,manager:^assets.Asset_Manag
 	assert(len(ctx.terrains)==0,"layer set is released when terrain is removed")
 	r3d.SetOutputMode(.SCENE)
 	fmt.println("PASS 16 independent terrain materials, ORM, all 16 control channels, CPU queries, live masks and cleanup")
+}
+
+validate_control_minification_and_tint :: proc(ctx: ^bridge.Context, w: ^ecs.World, manager: ^assets.Asset_Manager, e: ecs.Entity, path: string, original: terrain.Description) {
+	d := original
+	d.tint = "build/layer-tint.png"
+	tint := rl.GenImageColor(17,17,{128,255,255,0})
+	defer rl.UnloadImage(tint)
+	write_surface_image(d.tint,tint)
+	bytes,_ := json.marshal(d,allocator=context.temp_allocator)
+	assert(write_fixture(path,bytes)==nil)
+	assets.refresh_terrains(manager)
+	ecs.sync_terrains(w,manager)
+	pixel := blend_center_pixel(ctx,w,manager)
+	assert(abs(int(pixel.r)-56)<=2 && pixel.g==0 && pixel.b==0,fmt.tprintf("tint multiplies linear albedo, ignoring alpha: %v",pixel))
+	revision := ctx.terrains[e].revision
+	write_surface_map(d.tint,rl.WHITE) // Wrong dimensions.
+	assets.refresh_terrains(manager)
+	ecs.sync_terrains(w,manager)
+	assert(blend_center_pixel(ctx,w,manager)==pixel && ctx.terrains[e].revision==revision,"bad tint keeps the installed surface")
+	rl.ImageClearBackground(&tint,rl.WHITE)
+	write_surface_image(d.tint,tint)
+	assets.refresh_terrains(manager)
+	ecs.sync_terrains(w,manager)
+	assert(blend_center_pixel(ctx,w,manager)==rl.Color{255,0,0,255} && ctx.terrains[e].revision>revision,"tint-only repair updates rendered vertex colors")
+
+	// The mask spans 16 units horizontally and one vertically. Alternating
+	// alpha rows should average at a distance while CPU queries stay exact.
+	d.tint=""
+	d.size={16,1}
+	assert(ecs.set_transform(w,e,{position={0,0,7.5},scale={1,1,1}}))
+	bytes,_=json.marshal(d,allocator=context.temp_allocator)
+	assert(write_fixture(path,bytes)==nil)
+	assets.refresh_terrains(manager)
+	ecs.sync_terrains(w,manager)
+	write_surface_map(d.control_maps[0],{255,0,0,0})
+	for size in ([2][2]i32{{17,513},{256,256}}) {
+		stripes := rl.GenImageColor(size.x,size.y,rl.BLANK)
+		defer rl.UnloadImage(stripes)
+		for y:i32=0; y<size.y; y+=2 {
+			rl.ImageDrawRectangle(&stripes,0,y,size.x,1,{0,0,0,255})
+		}
+		write_surface_image(d.control_maps[3],stripes)
+		assets.refresh(manager)
+		pixel=blend_center_pixel(ctx,w,manager)
+		assert(abs(int(pixel.r)-170)<4 && abs(int(pixel.g)-85)<4 && pixel.g==pixel.b,
+			fmt.tprintf("minification averages alpha stripes without leaking between control groups: %v at %v",pixel,size))
+		weight,ok:=bridge.terrain_surface_weight(ctx,w,e,{8,0,7.5},"surface-15")
+		assert(ok && weight==0.5,"paint query uses the first texel at level zero")
+		// Move the left edge under the center pixel. At coarse mips the
+		// fourth tile's left neighbor must contribute no blank texels.
+		assert(ecs.set_transform(w,e,{position={7.98,0,7.5},scale={1,1,1}}))
+		edge:=blend_center_pixel(ctx,w,manager)
+		assert(abs(int(edge.r)-int(pixel.r))<3 && abs(int(edge.g)-int(pixel.g))<3 && edge.g==edge.b,
+			fmt.tprintf("minified tile edge matches its interior: %v vs %v",edge,pixel))
+		assert(ecs.set_transform(w,e,{position={0,0,7.5},scale={1,1,1}}))
+	}
+	write_surface_map(d.control_maps[0],rl.BLANK)
+	bytes,_=json.marshal(original,allocator=context.temp_allocator)
+	assert(write_fixture(path,bytes)==nil)
+	assert(ecs.set_transform(w,e,{scale={1,1,1}}))
+	assets.refresh_terrains(manager)
+	ecs.sync_terrains(w,manager)
+	render_frame(ctx,w,manager)
+	fmt.println("PASS terrain tint pixels, invalid reload retention and recovery, isolated rectangular and square control mips")
 }

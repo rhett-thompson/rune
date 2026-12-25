@@ -321,8 +321,9 @@ prepare_occlusion :: proc(ctx:^Context,w:^ecs.World,manager:^assets.Asset_Manage
 	if !ctx.occlusion_enabled {return}
 	width,height:i32; r3d.GetResolution(&width,&height)
 	if width<=0 || height<=0 {return}
+	// Only the default layer mask comes from raylib conversion. The active
+	// backend view supplies the exact clip planes and fitted viewport.
 	render_camera:=r3d.CameraFromRL(camera)
-	// Use the backend's exact current view, including its fitted viewport.
 	view_projection:=r3d.GetMatrixViewProjection()
 	frustum:=r3d.GetFrustum()
 	prepare_occlusion_view(ctx,w,manager,camera.position,view_projection,&frustum,u32(render_camera.cullMask),width,height)

@@ -16,6 +16,8 @@ in Rune rather than copying it into games.
 For native shader changes, follow the pinned patch and rebuild order in
 [r3d-shadows](third_party/r3d-shadows/README.md). Relink validators and games
 against the rebuilt objects and check driver logs for every requested pass.
+The post-processing runtime validator compares tiled distortion and color-only
+window presentation against reference pixels at two render scales.
 
 Scene documents are the source of truth for authored levels. Game level editors
 own creating and saving them; Rune owns validating, loading, and instantiating
@@ -35,8 +37,18 @@ the pinned Odin toolchain a map created without a capacity can compare nil
 before its first insertion even though it has an allocator. Test ownership
 across a caller allocator change, frame reset, replacement, and teardown.
 
+Keep startup failure paths independent of a working graphics context. For
+per-view camera changes, use the same clip range for culling, depth decoding
+and picking. See [display](docs/display.md) and [filtered depth](docs/filtered-depth.md).
+
+For [static geometry](docs/static-geometry.md), preserve optional UVs through
+ownership transfers and serialization. Test replacements between visible and
+collision-only meshes for stale render and query data.
+
 For terrain layer changes, keep CPU weights, shader sampling and the terrain
-schema aligned. The renderer packs up to 16 layers into four custom samplers.
+schema aligned. Compare CPU queries against base-level weights and check
+minified control maps for tile bleed. The renderer packs up to 16 layers into
+four custom samplers.
 Use the [terrain checks](docs/terrain.md#example-and-checks) to compare painted
 and automatic weights with rendered pixels.
 

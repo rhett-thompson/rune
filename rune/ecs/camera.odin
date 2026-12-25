@@ -29,12 +29,23 @@ Camera_Projection :: enum {perspective, orthographic}
 // Target and up remain explicit because they describe the view direction.
 // fovy is a vertical angle in degrees for perspective, or a visible height in
 // world units for orthographic. The zero-value projection is perspective.
+// Each zero clip distance inherits that plane from the renderer at draw time.
 Camera3D :: struct {
 	target:     [3]f32,
 	up:         [3]f32,
 	fovy:       f32,
 	active:     bool,
 	projection: Camera_Projection,
+	near, far:  f32,
+}
+
+// The renderer supplies its current clip distances. Reject ranges that collapse
+// when sent to the f32 depth shaders or used by CPU picking.
+resolve_camera_clip_planes :: proc(near, far: f32, default_near, default_far: f64) -> (f64, f64, bool) {
+	n := default_near if near == 0 else f64(near)
+	f := default_far if far == 0 else f64(far)
+	if !(f32(n) > 0 && f32(f) > f32(n)) || math.is_inf(f32(f)) {return 0, 0, false}
+	return n, f, true
 }
 
 Orbit_Pan_Mode :: enum {screen, horizontal}
@@ -278,6 +289,15 @@ camera_3d_from_json :: proc(data: json.Value) -> (Camera3D, bool) {
 		result.fovy, ok = read_number(value)
 		if !ok || result.fovy <= 0 {return {}, false}
 	}
+	if value, found := object["near"]; found {
+		result.near, ok = read_number(value)
+		if !ok {return {}, false}
+	}
+	if value, found := object["far"]; found {
+		result.far, ok = read_number(value)
+		if !ok {return {}, false}
+	}
+	if !component_value_valid(result) {return {}, false}
 	if value, found := object["active"]; found {
 		result.active, ok = value.(json.Boolean)
 		if !ok {return {}, false}

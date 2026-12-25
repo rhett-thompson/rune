@@ -15,6 +15,11 @@ time, perspective/orthographic depth linearization, internal-resolution
 changes, and resource cleanup. Captures and generated fixture assets are saved
 under `build/filtered-depth-validation/`.
 
+The camera probe changes `Camera3D.near` and `.far` between draws, checks the
+pre-draw frustum and clipped beam, and reads back both the rear wall and clear
+depth. The independent orthographic pass uses its own near and far distances.
+The fixture also checks that scene draws leave the global rlgl planes intact.
+
 The shaft probe uses emissive lit materials so geometry writes opaque depth
 before pre-transparency effects. It checks that filtering exposes sky around
 the rear wall, that the shaft shader samples the alternate depth, and that

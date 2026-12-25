@@ -84,7 +84,8 @@ catalog_planning_follows_directory_contents_custom_edges_and_licenses :: proc(t:
 	content_test_write(t, root, "code/loaded.scene.json", `{"name":"Loaded","entities":[{"components":{"SpriteAnimator":{"animation":"assets/live.animation.json"},"TilemapRenderer":{"tileset":"assets/live.tileset.json"},"Terrain":{"asset":"assets/live.terrain.json"},"MeshRenderer":{"material":"assets/primitive.material.json"},"SphereRenderer":{"material":"assets/sphere.material.json"}}}]}`)
 	content_test_write(t, root, "assets/live.animation.json", `{"texture":"assets/animation.png"}`)
 	content_test_write(t, root, "assets/live.tileset.json", `{"texture":"assets/tiles.png"}`)
-	content_test_write(t, root, "assets/live.terrain.json", `{"heightmap":"assets/height.r16","material":"assets/terrain.material.json"}`)
+	content_test_write(t, root, "assets/live.terrain.json", `{"heightmap":"assets/height.r16","resolution":[2,2],"material":"assets/terrain.material.json","layers":[{"material":"assets/terrain.material.json"}],"tint":"assets/tint.png"}`)
+	content_test_write(t, root, "assets/tint.png", "vertex colors")
 	content_test_write(t, root, "assets/terrain.material.json", `{"normal":"assets/normal.png"}`)
 	content_test_write(t, root, "assets/primitive.material.json", `{"texture":"assets/primitive.png"}`)
 	content_test_write(t, root, "assets/sphere.material.json", `{"texture":"assets/sphere.png"}`)
@@ -107,6 +108,7 @@ catalog_planning_follows_directory_contents_custom_edges_and_licenses :: proc(t:
 	for path in ([]string{"assets.json", "code/loaded.scene.json", "assets/live.animation.json", "assets/animation.png", "assets/tiles.png", "assets/height.r16", "assets/normal.png", "assets/primitive.material.json", "assets/primitive.png", "assets/sphere.material.json", "assets/sphere.png", "assets/custom/model.mtl", "assets/custom/texture.png", "data/world.json", "data/other.json", "licenses/nested/game.txt", "licenses/other.txt", "assets/empty"}) {
 		testing.expect(t, catalog_test_contains(plan.files, path), path)
 	}
+	testing.expect(t, catalog_test_contains(plan.files, "assets/tint.png"))
 	testing.expect(t, !catalog_test_contains(plan.files, "data/unused.json"))
 	testing.expect(t, plan.catalog_sha256 == hash_bytes(transmute([]u8)catalog))
 	if testing.expect(t, len(plan.directories) == 4) {

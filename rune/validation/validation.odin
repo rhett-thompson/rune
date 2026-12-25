@@ -530,8 +530,12 @@ validate_components :: proc(
 			}
 			if _,exists := components["Transform"]; !exists {add(report,file,field_path(path,name),"Terrain requires Transform")}
 			if valid && project_directory != "" {
-				data,watch,error := terrain.load(project_directory,settings.asset)
-				if error != "" {add(report,file,field_path(path,name),fmt.tprintf("%s (%s): %s",settings.asset,watch,error))} else {
+				tint: string
+				data,watch,error := terrain.load(project_directory,settings.asset,&tint)
+				if error != "" && tint != "" {
+					add(report,path_from(report,project_directory,settings.asset),"$.tint",fmt.tprintf("%s: %s",tint,error))
+				} else if error != "" {add(report,file,field_path(path,name),fmt.tprintf("%s (%s): %s",settings.asset,watch,error))} else {
+					if tint != "" {validate_texture_reference(report,path_from(report,project_directory,settings.asset),"$.tint",tint,project_directory)}
 					if data.description.material != "" {validate_material(report,path_from(report,project_directory,data.description.material),project_directory)}
 					blend := data.description.blend
 					fields := [3]string{"grass","dirt","rock"}

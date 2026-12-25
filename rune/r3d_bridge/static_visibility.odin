@@ -39,6 +39,7 @@ Render_Stats :: struct {
 	particle_billboards_prepared, particle_prepare_job_batches, particle_prepare_chunks:int,
 	light_properties_updated: int,
 	prop_draws, instanced_batches, prop_instances, prop_draws_avoided, instance_uploads: int,
+	props_outside_view: int,
 	prop_batches_reused: bool,
 	terrain_detail_rebuilds, terrain_detail_uploads: int,
 	terrain_detail_candidates_tested, terrain_detail_chunk_uploads, terrain_detail_draw_ranges: int,

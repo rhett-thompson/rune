@@ -31,9 +31,10 @@ build_terrain_chunk_cpu :: proc(data: terrain.Data, start_x,start_z,cells_x,cell
 		gx,gz := start_x+x,start_z+z
 		n := terrain.normal(data,gx,gz)
 		t := linalg.normalize([3]f32{n[1],-n[0],0})
+		tint := terrain.tint_at(data,gx,gz)
 		result.vertices[z*w+x] = r3d.MakeVertex(terrain.position(data,gx,gz),
 			{f32(gx)/f32(d.resolution[0]-1)*d.uv_scale[0],f32(gz)/f32(d.resolution[1]-1)*d.uv_scale[1]},
-			n,{t[0],t[1],t[2],-1},rl.WHITE)
+			n,{t[0],t[1],t[2],-1},rl.Color{tint[0],tint[1],tint[2],255})
 	}}
 	i := 0
 	for z in 0..<cells_z {for x in 0..<cells_x {for index in terrain.cell_indices(x,z,w) {result.indices[i]=index; i+=1}}}

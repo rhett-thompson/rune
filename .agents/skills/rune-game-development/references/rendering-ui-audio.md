@@ -122,12 +122,20 @@ the field. See `docs/post-processing.md` and `rune/r3d_bridge/r3d_bridge.odin`.
 
 ## Distortion volumes
 
+When only 2D UI follows a window draw, `Scene3D_Settings.color_only_presentation`
+allows the bridge to skip copying depth on supported native targets. Leave the
+default for later 3D passes that test scene depth. See
+`third_party/r3d-shadows/README.md` for supported window and filter modes.
+
 Pass world-space ellipsoids through `Scene3D_Settings.distortion_volumes` and
 keep the slice alive through the draw. `Distortion_Volume.strength` is a
 world-space displacement. The pass caps the combined displacement at four
 internal render pixels by default. Set `max_displacement_pixels` above four for
 a stronger effect. The higher limit applies where that volume contributes after
-depth checks. See `rune/r3d_bridge/distortion.odin` and `distortion.glsl`.
+depth checks. The default path rejects empty screen tiles before evaluating
+the volume list. Compare against `Context.distortion_mode=.Full_Uniforms`
+at fixed material time for an untiled reference. See
+`rune/r3d_bridge/distortion.odin` and `distortion.glsl`.
 
 ## Foreground render views
 
@@ -260,6 +268,12 @@ view. Use this from `Scene3D_Settings.scene_overlay` before the world session,
 and call `destroy_render_view_3d` before bridge shutdown. Legacy
 `render.Overlay3D` remains available for raylib and partial-alpha layers.
 See `docs/overlays-3d.md` for profile, coverage and ownership contracts.
+
+For a single-camera scene with many offscreen stock primitives, enable
+`Context.prop_frustum_culling_enabled` and inspect `props_outside_view`.
+This skips eligible submissions before material resolution and preserves
+active shadow casters. Leave it off for native probe captures that need
+off-camera geometry. See `docs/static-geometry.md` for cache and fallback rules.
 
 For frequently moving render details such as decals, set `occlusion=false`
 when installing a runtime mesh through `ecs.set_static_mesh` or
