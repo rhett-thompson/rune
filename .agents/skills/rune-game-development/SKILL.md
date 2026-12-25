@@ -200,6 +200,8 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   the rendering reference for ownership and save ordering.
 - Set `MeshRenderer.override_material_color` to use the component's `color`
   for one mesh's albedo and emission. See the [rendering reference](references/rendering-ui-audio.md#rendering-ownership).
+- In custom surface shaders, evaluate derivatives before per-pixel discards
+  and check compiler logs for all requested passes. See `docs/surface-shaders.md`.
 - Preview sculpt strokes with `ecs.update_terrain_region` before drawing, for
   example in `ui_update` while paused. Commit with `ecs.commit_terrain_region`
   when collision and decorative details should use the edited heights. Game

@@ -35,6 +35,14 @@ normal in the 0–1 range. The usual PBR normal conversion and lighting run afte
 the hook. The r3d functions `SampleAlbedo`, `SampleNormal`, `SampleEmission`,
 `SampleOrm`, and `FetchMaterial` support resampling the existing maps at other UVs.
 
+On Rune's patched Windows and Linux AMD64 renderer, the automatic material
+fetch records the original alpha test. The renderer discards fragments that
+fail either the original or final alpha test after the fragment hook runs.
+This keeps neighboring pixels available for derivatives at cutout edges.
+In your own hook, compute `fwidth` and implicit texture samples before
+any per-pixel discard or early return. If a sample must remain conditional,
+compute UV gradients first and supply them to `textureGrad`.
+
 `surface_shader_time` defaults to false. Set it to true and declare
 `uniform float u_time` to receive elapsed seconds every draw, with no texture
 regeneration or re-upload. By default this follows raylib's `GetTime()`. Games

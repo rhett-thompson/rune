@@ -552,6 +552,23 @@ in `third_party/r3d-shadows/README.md`, then relink applications. The
 `tools/post_processing_validation --runtime` primary-color and black checks
 passed on that Windows setup. Linux was cross-compiled only.
 
+## Shader portability
+
+Inspect the driver log for every requested surface variant. On Windows AMD64
+with Intel Arc and GLSL 3.30, the reserved identifier `filter` failed in
+geometry and both shadow passes. The pinned R3D loader still returned a handle
+because its stack-exit macro broke out of an inner loop. Rune's
+`third_party/r3d-shadows/shader-portability.patch` returns failure after one
+stack pop. Run `tools/material_shader_validation --runtime` to check recovery.
+The expected undeclared-input diagnostic must leave the previous pixels and
+material intact. This check passed on that driver. Linux was cross-compiled.
+
+For divergent edges, compute gradients before per-pixel branches or discards.
+Use explicit level zero for single-level depth and normal textures. Check
+`pow` bases, coincident or reversed `smoothstep` limits and zero-length axes
+even after a successful compile. See `third_party/r3d-shadows/README.md` for
+patch order and validation coverage.
+
 ## Full-resolution bloom
 
 `third_party/r3d-shadows/bloom-resolution.patch` keeps the existing half-size

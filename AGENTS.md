@@ -13,6 +13,10 @@ invocations to share the compile lock. On Windows, `-linker:msvc` also discovers
 a complete installed toolset through `tools/find_msvc.bat`; keep this discovery
 in Rune rather than copying it into games.
 
+For native shader changes, follow the pinned patch and rebuild order in
+[r3d-shadows](third_party/r3d-shadows/README.md). Relink validators and games
+against the rebuilt objects and check driver logs for every requested pass.
+
 Scene documents are the source of truth for authored levels. Game level editors
 own creating and saving them; Rune owns validating, loading, and instantiating
 them. Keep scene export APIs and console commands out of the engine. Component

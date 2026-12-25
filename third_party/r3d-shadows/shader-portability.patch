@@ -1,0 +1,379 @@
+diff --git a/shaders/deferred/lighting.frag b/shaders/deferred/lighting.frag
+--- a/shaders/deferred/lighting.frag
++++ b/shaders/deferred/lighting.frag
+@@ -125,15 +125,14 @@
+ 
+     if (uLight.type != LIGHT_DIR)
+     {
+-        float atten = pow(1.0 - clamp(Ldist / uLight.range, 0.0, 1.0), uLight.falloff);
++        float atten = pow(1.0 - clamp(Ldist / max(uLight.range, 1e-8), 0.0, 1.0), uLight.falloff);
+         shadow *= atten;
+     }
+ 
+     if (uLight.type == LIGHT_SPOT)
+     {
+         float theta = dot(L, -uLight.direction);
+-        float epsilon = (uLight.innerCutOff - uLight.outerCutOff);
+-        shadow *= smoothstep(0.0, 1.0, (theta - uLight.outerCutOff) / epsilon);
++        shadow *= L_SpotAttenuation(theta, uLight.outerCutOff, uLight.innerCutOff);
+     }
+ 
+     if (uLight.shadowLayer >= 0 && uLight.shadowOpacity != 0.0 && shadow > 1e-4)
+diff --git a/shaders/include/user/scene.frag b/shaders/include/user/scene.frag
+--- a/shaders/include/user/scene.frag
++++ b/shaders/include/user/scene.frag
+@@ -115,23 +115,12 @@
+ 
+     /* --- Fetch output variables --- */
+ 
++    // Delay both alpha tests until material samples and user derivatives are complete.
++    bool cutout = false;
+ #if !defined(R3D_NO_AUTO_FETCH)
+-    vec4 color = vColor * texture(uAlbedoMap, texCoord);
+-    if (color.a < alphaCutoff) discard;
+-    ALBEDO = color.rgb;
+-    ALPHA = color.a;
+-
+-#if !defined(UNLIT) && !defined(PROBE_UNLIT) && !defined(DEPTH) && !defined(DEPTH_CUBE)
+-    EMISSION   = vEmission * texture(uEmissionMap, texCoord).rgb;
+-    NORMAL_MAP = texture(uNormalMap, texCoord).rgb;
+-    vec3 ORM   = texture(uOrmMap, texCoord).rgb;
+-    OCCLUSION  = uOcclusion * ORM.x;
+-    ROUGHNESS  = uRoughness * ORM.y;
+-    METALNESS  = uMetalness * ORM.z;
+-    SPECULAR   = uSpecular;
+-
+-#endif // !R3D_NO_AUTO_FETCH && !UNLIT && !PROBE_UNLIT && !DEPTH && !DEPTH_CUBE
+-#endif // !R3D_NO_AUTO_FETCH
++    FetchMaterial(texCoord);
++    cutout = ALPHA < alphaCutoff;
++#endif
+ 
+     /* --- Fill constants --- */
+ 
+@@ -142,6 +131,5 @@
+ 
+     fragment();
+ 
+-    // Alpha cutoff again after user code
+-    if (ALPHA < alphaCutoff) discard;
++    if (cutout || ALPHA < alphaCutoff) discard;
+ }
+diff --git a/shaders/include/wrap/light.glsl b/shaders/include/wrap/light.glsl
+--- a/shaders/include/wrap/light.glsl
++++ b/shaders/include/wrap/light.glsl
+@@ -26,6 +26,12 @@
+ 	vec3  F = PBR_F_Schlick(F0, LoH);
+ 
+ 	return (D * V) * F * NoL;
++}
++
++// Coincident cutoff cosines specify a hard-edged spotlight.
++float L_SpotAttenuation(float theta, float outerCos, float innerCos)
++{
++    return innerCos > outerCos ? smoothstep(outerCos, innerCos, theta) : step(outerCos, theta);
+ }
+ 
+ /* === Shadows === */
+@@ -104,6 +110,7 @@
+ #endif
+                         )
+ {
++    if (light.range <= 0.0) return 1.0;
+     vec4 Pls = light.viewProj * vec4(Pws, 1.0);
+     vec3 projCoords = Pls.xyz / Pls.w * 0.5 + 0.5;
+     float bias = light.shadowDepthBias + light.shadowSlopeBias * (1.0 - NoL);
+@@ -127,7 +134,7 @@
+ 
+     vec3 distToBorder = min(projCoords, 1.0 - projCoords);
+     float edgeFade = smoothstep(0.0, 0.05, min(distToBorder.x, min(distToBorder.y, distToBorder.z)));
+-    float distFade = smoothstep(light.range, light.range * 0.75, Zvs);
++    float distFade = 1.0 - smoothstep(light.range * 0.75, light.range, Zvs);
+ 
+     return mix(1.0, shadow, edgeFade * distFade * light.shadowOpacity);
+ }
+@@ -154,6 +161,7 @@
+ {
+     vec3 lightToFrag = Pws - light.position;
+     float currentDepth = length(lightToFrag);
++    if (currentDepth <= 0.0 || light.far <= 0.0) return 1.0;
+ 
+     float bias = light.shadowDepthBias + light.shadowSlopeBias * (1.0 - NoL);
+     float compareDepth = (currentDepth - bias) / light.far;
+diff --git a/shaders/include/wrap/view.glsl b/shaders/include/wrap/view.glsl
+--- a/shaders/include/wrap/view.glsl
++++ b/shaders/include/wrap/view.glsl
+@@ -27,7 +27,7 @@
+ 
+ vec3 V_GetViewPosition(sampler2D texLinearDepth, vec2 texCoord)
+ {
+-    float linearDepth = texture(texLinearDepth, texCoord).r;
++    float linearDepth = textureLod(texLinearDepth, texCoord, 0.0).r;
+     return V_GetViewPosition(texCoord, linearDepth);
+ }
+ 
+@@ -51,7 +51,7 @@
+ 
+ vec3 V_GetWorldPosition(sampler2D texLinearDepth, vec2 texCoord)
+ {
+-    float linearDepth = texture(texLinearDepth, texCoord).r;
++    float linearDepth = textureLod(texLinearDepth, texCoord, 0.0).r;
+     return V_GetWorldPosition(texCoord, linearDepth);
+ }
+ 
+@@ -75,7 +75,7 @@
+ 
+ vec3 V_GetViewNormal(sampler2D texNormal, vec2 texCoord)
+ {
+-    vec2 encWorldNormal = texture(texNormal, texCoord).rg;
++    vec2 encWorldNormal = textureLod(texNormal, texCoord, 0.0).rg;
+     return V_GetViewNormal(encWorldNormal);
+ }
+ 
+@@ -87,7 +87,7 @@
+ 
+ vec3 V_GetWorldNormal(sampler2D texNormal, vec2 texCoord)
+ {
+-    vec2 encWorldNormal = texture(texNormal, texCoord).rg;
++    vec2 encWorldNormal = textureLod(texNormal, texCoord, 0.0).rg;
+     return M_DecodeOctahedral(encWorldNormal);
+ }
+ 
+diff --git a/shaders/prepare/bloom_down.frag b/shaders/prepare/bloom_down.frag
+--- a/shaders/prepare/bloom_down.frag
++++ b/shaders/prepare/bloom_down.frag
+@@ -53,7 +53,7 @@
+ 	// const vec3 a = vec3(0.055f);
+ 	// return mix((vec3(1.0f) + a) * pow(color.rgb, vec3(1.0f / 2.4f)) - a, 12.92f * color.rgb, lessThan(color.rgb, vec3(0.0031308f)));
+ 	// Approximation from http://chilliant.blogspot.com/2012/08/srgb-approximations-for-hlsl.html
+-	return max(vec3(1.055) * pow(color, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
++	return max(vec3(1.055) * pow(max(color, vec3(0.0)), vec3(0.416666667)) - vec3(0.055), vec3(0.0));
+ }
+ 
+ float sRGBToLuma(vec3 col)
+diff --git a/shaders/prepare/cubemap_custom_sky.frag b/shaders/prepare/cubemap_custom_sky.frag
+--- a/shaders/prepare/cubemap_custom_sky.frag
++++ b/shaders/prepare/cubemap_custom_sky.frag
+@@ -50,7 +50,8 @@
+ 
+ vec2 GetSphericalCoord(vec3 v)
+ {
+-    vec2 uv = vec2(atan(v.z, v.x), asin(v.y));
++    float longitude = (v.x == 0.0 && v.z == 0.0) ? 0.0 : atan(v.z, v.x);
++    vec2 uv = vec2(longitude, asin(clamp(v.y, -1.0, 1.0)));
+     uv *= vec2(0.1591, -0.3183); // negative Y, to flip axis
+     uv += 0.5;
+     return uv;
+diff --git a/shaders/prepare/cubemap_from_equirectangular.frag b/shaders/prepare/cubemap_from_equirectangular.frag
+--- a/shaders/prepare/cubemap_from_equirectangular.frag
++++ b/shaders/prepare/cubemap_from_equirectangular.frag
+@@ -16,7 +16,8 @@
+ 
+ vec2 SampleSphericalMap(vec3 v)
+ {
+-    vec2 uv = vec2(atan(v.z, v.x), asin(v.y));
++    float longitude = (v.x == 0.0 && v.z == 0.0) ? 0.0 : atan(v.z, v.x);
++    vec2 uv = vec2(longitude, asin(clamp(v.y, -1.0, 1.0)));
+     uv *= vec2(0.1591, -0.3183); // negative Y, to flip axis
+     uv += 0.5;
+     return uv;
+diff --git a/shaders/prepare/cubemap_procedural_sky.frag b/shaders/prepare/cubemap_procedural_sky.frag
+--- a/shaders/prepare/cubemap_procedural_sky.frag
++++ b/shaders/prepare/cubemap_procedural_sky.frag
+@@ -80,7 +80,7 @@
+ 
+     /* Sun contribution */
+ 
+-    float sunAngle = acos(dot(sunDir, eyeDir));
++    float sunAngle = acos(clamp(dot(sunDir, eyeDir), -1.0, 1.0));
+ 
+     if (sunAngle < uSunSize)
+     {
+diff --git a/shaders/prepare/ssgi.frag b/shaders/prepare/ssgi.frag
+--- a/shaders/prepare/ssgi.frag
++++ b/shaders/prepare/ssgi.frag
+@@ -99,10 +99,12 @@
+         float NdotT = dot(viewNorm, tangent);
+ 
+         // Initial horizon angle: projection of the surface normal into the slice plane
++        if (NdotE == 0.0 && NdotT == 0.0) continue;
+         float horizonAngle = atan(NdotE, -NdotT);
+ 
+         // Distance in pixels to the nearest screen edge along sliceDir
+-        vec2 t = mix((viewport - gl_FragCoord.xy) / sliceDir, -gl_FragCoord.xy / sliceDir, lessThan(sliceDir, vec2(0.0)));
++        vec2 toEdge = mix(viewport - gl_FragCoord.xy, gl_FragCoord.xy, lessThan(sliceDir, vec2(0.0)));
++        vec2 t = toEdge / max(abs(sliceDir), vec2(1e-8));
+         int stepCount = int(log(max(min(t.x, t.y), 1.0) * invStartStep) * invLogStepGrowth) + 1;
+ 
+         vec3 giSlice = vec3(0.0);
+@@ -115,6 +117,7 @@
+             pixelDistMult *= stepGrowth;
+ 
+             vec2 sampleUV = (gl_FragCoord.xy + sliceDir * pixelDist) * invViewport;
++            if (V_OffScreen(sampleUV)) break;
+             vec3 sampleViewPos = V_GetViewPosition(uDepthTex, sampleUV);
+             vec3 sampleNorm = V_GetViewNormal(uNormalTex, sampleUV);
+             vec3 delta = sampleViewPos - viewPos;
+@@ -122,7 +125,9 @@
+             // Skip samples on the same continuous surface (coplanar + similar normal)
+             if (abs(dot(delta, viewNorm)) < 0.03 && dot(sampleNorm, viewNorm) > 0.95) continue;
+ 
+-            float sampleAngle = atan(dot(tangent, delta), dot(eyeDir, delta));
++            vec2 projected = vec2(dot(eyeDir, delta), dot(tangent, delta));
++            if (all(equal(projected, vec2(0.0)))) continue;
++            float sampleAngle = atan(projected.y, projected.x);
+ 
+             // Only samples above the current horizon contribute
+             if (sampleAngle < horizonAngle)
+@@ -131,7 +136,8 @@
+                 float contrib = max(0.0, HorizonContribution(NdotE, NdotT, sampleAngle, horizonAngle));
+ 
+                 vec2 edge = min(sampleUV, 1.0 - sampleUV);
+-                float edgeFade = smoothstep(0.0, uSsgi.edgeFade, min(edge.x, edge.y));
++                float edgeFade = uSsgi.edgeFade > 0.0
++                    ? smoothstep(0.0, uSsgi.edgeFade, min(edge.x, edge.y)) : 1.0;
+ 
+                 float dist2 = dot(delta, delta);
+                 float distFade = 1.0 / (1.0 + dist2 * uSsgi.distanceFalloff);
+diff --git a/shaders/prepare/ssr.frag b/shaders/prepare/ssr.frag
+--- a/shaders/prepare/ssr.frag
++++ b/shaders/prepare/ssr.frag
+@@ -108,7 +108,8 @@
+     vec3 hitSpec = textureLod(uSpecularTex, hitUV, 0).rgb;
+ 
+     vec2 distToBorder = min(hitUV, 1.0 - hitUV);
+-    float edgeFade = smoothstep(0.0, uSsr.edgeFade, min(distToBorder.x, distToBorder.y));
++    float edgeFade = uSsr.edgeFade > 0.0
++        ? smoothstep(0.0, uSsr.edgeFade, min(distToBorder.x, distToBorder.y)) : 1.0;
+     float distFade = 1.0 - smoothstep(0.0, uSsr.maxDistance, sqrt(rayDistanceSq));
+ 
+     return vec4(hitDiff + hitSpec, edgeFade * distFade);
+diff --git a/shaders/scene/decal.frag b/shaders/scene/decal.frag
+--- a/shaders/scene/decal.frag
++++ b/shaders/scene/decal.frag
+@@ -71,12 +71,11 @@
+     vec3 decalX = normalize(vDecalAxes[0]);
+     vec3 decalZ = normalize(vDecalAxes[2]);
+ 
+-    vec3 T = normalize(decalX - dot(decalX, worldNormal) * worldNormal);
+-    vec3 B = normalize(decalZ - dot(decalZ, worldNormal) * worldNormal);
+-
+-    B *= sign(dot(cross(T, B), worldNormal));
+-
+-    return mat3(T, B, worldNormal);
++    vec3 T = decalX - dot(decalX, worldNormal) * worldNormal;
++    vec3 B = decalZ - dot(decalZ, worldNormal) * worldNormal;
++    float orientation = dot(cross(T, B), worldNormal);
++    if (abs(orientation) < 1e-6) return M_OrthonormalBasis(worldNormal);
++    return mat3(normalize(T), normalize(B) * sign(orientation), worldNormal);
+ }
+ 
+ // ================================
+@@ -95,9 +94,6 @@
+     vec3 positionViewSpace = V_GetViewPosition(uDepthTex, ivec2(gl_FragCoord.xy));
+     vec4 positionObjectSpace = vDecalProjection * vec4(positionViewSpace, 1.0);
+ 
+-    /* Discard fragments outside projector bounds */
+-    if (any(greaterThan(abs(positionObjectSpace.xyz), vec3(0.5)))) discard;
+-
+     /* Compute decal UVs in [0, 1] range */
+     vec2 decalTexCoord = uTexCoordOffset + (positionObjectSpace.xz + 0.5) * uTexCoordScale;
+ 
+@@ -106,16 +102,17 @@
+     vec3 worldNormal = M_DecodeOctahedral(encGeomNormal);
+     mat3 TBN = BuildDecalTBN(worldNormal);
+ 
++    /* Sample material maps and run user derivatives before projector clipping. */
++    SceneFragment(decalTexCoord, TBN, uAlphaCutoff);
++    if (any(greaterThan(abs(positionObjectSpace.xyz), vec3(0.5)))) discard;
++
+     /* Normal threshold culling */
+     float angle = acos(clamp(dot(vDecalAxes[1], worldNormal), -1.0, 1.0));
+     float difference = uNormalThreshold - angle;
+     if (difference < 0.0) discard;
+ 
+-    /* Sample material maps with alpha cutoff */
+-    SceneFragment(decalTexCoord, TBN, uAlphaCutoff);
+-
+     /* Compute fade factor */
+-    float fadeAlpha = clamp(difference / uFadeWidth, 0.0, 1.0) * ALPHA;
++    float fadeAlpha = uFadeWidth > 0.0 ? clamp(difference / uFadeWidth, 0.0, 1.0) * ALPHA : ALPHA;
+ 
+     /* Transform and scale decal normal */
+     TBN = mat3(TANGENT, BITANGENT, NORMAL);
+diff --git a/shaders/scene/forward.frag b/shaders/scene/forward.frag
+--- a/shaders/scene/forward.frag
++++ b/shaders/scene/forward.frag
+@@ -95,6 +95,8 @@
+ 
+     /* Sample material maps */
+ 
++    // Preserve the forward path's raw map sample before any custom discard.
++    vec3 surfaceNormalMap = texture(uNormalMap, vTexCoord).rgb;
+     SceneFragment(vTexCoord, vTBN, 0.0);
+ 
+     vec3 ORM = vec3(OCCLUSION, ROUGHNESS, METALNESS);
+@@ -108,7 +110,7 @@
+ 
+     /* Sample normal map and compute final normal */
+ 
+-    vec3 N = normalize(TBN * M_NormalScale(texture(uNormalMap, vTexCoord).rgb * 2.0 - 1.0, uNormalScale));
++    vec3 N = normalize(TBN * M_NormalScale(surfaceNormalMap * 2.0 - 1.0, uNormalScale));
+     if (!gl_FrontFacing) N = -N; // Flip for back facing triangles with double sided meshes
+ 
+     /* Compute view direction and the dot product of the normal and view direction */
+@@ -164,15 +166,14 @@
+ 
+         if (light.type != LIGHT_DIR)
+         {
+-            float atten = pow(1.0 - clamp(Ldist / light.range, 0.0, 1.0), light.falloff);
++            float atten = pow(1.0 - clamp(Ldist / max(light.range, 1e-8), 0.0, 1.0), light.falloff);
+             shadow *= atten;
+         }
+ 
+         if (light.type == LIGHT_SPOT)
+         {
+             float theta = dot(L, -light.direction);
+-            float epsilon = (light.innerCutOff - light.outerCutOff);
+-            shadow *= smoothstep(0.0, 1.0, (theta - light.outerCutOff) / epsilon);
++            shadow *= L_SpotAttenuation(theta, light.outerCutOff, light.innerCutOff);
+         }
+ 
+         if (light.shadowLayer >= 0 && light.shadowOpacity != 0.0 && shadow > 1e-4)
+diff --git a/shaders/scene/scene.vert b/shaders/scene/scene.vert
+--- a/shaders/scene/scene.vert
++++ b/shaders/scene/scene.vert
+@@ -158,9 +158,10 @@
+     vec3 cameraPos = vec3(invView[3]);
+     vec3 upVector = vec3(0, 1, 0);
+ 
+-    vec3 look = normalize(cameraPos - center);
+-    vec3 right = normalize(cross(upVector, look));
+-    vec3 front = normalize(cross(right, upVector));
++    // A camera on the billboard axis has no horizontal viewing direction.
++    vec3 side = cross(upVector, cameraPos - center);
++    vec3 right = dot(side, side) > 1e-12 ? normalize(side) : vec3(1.0, 0.0, 0.0);
++    vec3 front = cross(right, upVector);
+ 
+     vec3 localPos = position - center;
+     vec3 localNormal = normal;
+diff --git a/src/modules/r3d_shader.c b/src/modules/r3d_shader.c
+--- a/src/modules/r3d_shader.c
++++ b/src/modules/r3d_shader.c
+@@ -121,12 +121,14 @@
+         const char *vsCode = NULL, *fsCode = NULL;                              \
+         if (!shader_source_build(&vsCode, &fsCode, &R3D.stack, &(desc))) {      \
+             R3D_TRACELOG(LOG_ERROR, "Failed to build '" #shader_name "' shader sources"); \
+-            R3D_STACK_SCOPE_EXIT(R3D.stack);                                    \
++            r3d_stack_pop(R3D.stack);                                           \
++            return false;                                                       \
+         }                                                                       \
+         shader_name->id = load_shader(vsCode, fsCode);                          \
+         if (shader_name->id == 0) {                                             \
+             R3D_TRACELOG(LOG_ERROR, "Failed to load shader '" #shader_name "'");\
+-            R3D_STACK_SCOPE_EXIT(R3D.stack);                                    \
++            r3d_stack_pop(R3D.stack);                                           \
++            return false;                                                       \
+         }                                                                       \
+     }                                                                           \
+     if (!ok) return false;                                                      \

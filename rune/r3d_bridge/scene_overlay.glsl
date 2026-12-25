@@ -14,12 +14,13 @@ vec3 overlayLinear(vec3 color) {
 void fragment() {
     COLOR=FetchColor(PIXCOORD);
     vec2 uv=TEXCOORD*u_overlay_uv.xy+u_overlay_uv.zw;
-    // An enlarged sampling view includes pixels outside the visible overlay.
+    // Preserve mip selection before the crop removes neighboring fragments.
+    vec2 dx=dFdx(uv), dy=dFdy(uv);
     if(any(lessThan(uv,vec2(0.0))) || any(greaterThanEqual(uv,vec2(1.0)))) return;
-    vec4 color=texture(u_overlay_color,uv);
+    vec4 color=textureGrad(u_overlay_color,uv,dx,dy);
     // Decode before compositing, preserving premultiplied coverage. Additive
     // pixels with zero alpha still contribute light without hiding the scene.
     vec3 diffuse=color.a>0.00001 ? overlayLinear(color.rgb/color.a)*color.a : overlayLinear(color.rgb);
-    if(u_overlay_energy>0.0) diffuse+=overlayLinear(texture(u_overlay_emission,uv).rgb)*u_overlay_energy;
+    if(u_overlay_energy>0.0) diffuse+=overlayLinear(textureGrad(u_overlay_emission,uv,dx,dy).rgb)*u_overlay_energy;
     COLOR=COLOR*(1.0-color.a*u_overlay_opacity)+diffuse*u_overlay_opacity;
 }

@@ -381,12 +381,18 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 		value.ssil.enabled = pass == 1 || pass == 7
 		value.ssgi.enabled = pass == 2 || pass == 7
 		value.ssr.enabled = pass == 3 || pass == 7
+		// Zero disables the border fade. Exercise that path independently,
+		// then restore the positive widths for the combined pass.
+		value.ssgi.edge_fade = 0 if pass == 2 else ecs.default_post_processing().ssgi.edge_fade
+		value.ssr.edge_fade = 0 if pass == 3 else ecs.default_post_processing().ssr.edge_fade
 		value.dof.enabled = pass == 4 || pass == 7
 		value.auto_exposure.enabled = pass == 5 || pass == 7
 		value.fog.mode = .exp2 if pass == 6 || pass == 7 else .disabled
 		assert(ecs.set(&w, e, value))
 		bridge.apply_post_processing(&ctx, &w, 0)
 		assert(r3d.GetAntiAliasingMode() == .SMAA && r3d.GetAntiAliasingPreset() == .ULTRA)
+		if pass == 2 {assert(r3d.GetEnvironment().ssgi.edgeFade == 0)}
+		if pass == 3 {assert(r3d.GetEnvironment().ssr.edgeFade == 0)}
 		for _ in 0..<3 {
 			rl.BeginDrawing()
 			r3d.Begin(rl.Camera3D{position = {3,3,3}, target = {0,0,0}, up = {0,1,0}, fovy = 45})

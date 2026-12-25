@@ -75,12 +75,14 @@ vec3 scatter_source(vec3 ray, vec3 sun, vec3 radiance, float radius) {
     float phaseM = (1.0-g*g)/(4.0*ATM_PI*pow(max(1.0+g*g-2.0*g*mu,0.001),1.5));
     vec3 color = radiance * (betaR*phaseR*sumR + betaM*phaseM*sumM);
     vec3 transmission = exp(-betaR*opticalDepth.x-betaM*opticalDepth.y*1.1);
+    // Adjacent rays can hit opposite sides of the horizon. Evaluate the
+    // solar disk derivative while both ground and sky fragments participate.
+    float angle = acos(mu);
+    float edge = max(fwidth(angle),0.0005);
     if (hitsGround) {
         float daylight = max(sun.y,0.0);
         color += u_ground_color * radiance * (daylight*0.03) * transmission;
     } else if (radius > 0.0) {
-        float angle = acos(mu);
-        float edge = max(fwidth(angle),0.0005);
         float disk = 1.0-smoothstep(radius-edge,radius+edge,angle);
         color += radiance * transmission * disk;
     }

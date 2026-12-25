@@ -495,6 +495,10 @@ Counts and RGBA channels must be integers. Typed `ecs.add` and `ecs.set` enforce
 the same value constraints; invalid writes leave the existing component intact.
 Fog end must exceed start; maximum EV must be at least minimum EV.
 
+On the patched Windows and Linux AMD64 renderer, setting `ssgi.edge_fade` or
+`ssr.edge_fade` to zero disables fading at the screen border. Positive values
+set the transition width in normalized screen coordinates.
+
 Work limits are explicit: SSAO/SSIL samples 1–64, SSGI slices 1–32 and denoise
 steps 0–8, SSR ray steps 1–256 and binary steps 0–32, and DoF blur 0–64.
 Normalized fields are 0–1; radius, step size, focus scale, white point, and

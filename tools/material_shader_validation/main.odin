@@ -99,6 +99,18 @@ validate_runtime :: proc() {
 	assets.refresh_materials(&manager)
 	assert(sample(&ctx, &world, &manager, 1) == blue, "invalid shader reload keeps the previous material")
 	assert(ctx.r3d_materials[MATERIAL_PATH].material.shader == shader)
+	when ODIN_ARCH == .amd64 && (ODIN_OS == .Windows || ODIN_OS == .Linux) {
+		// Pass the R3D parser and fail inside the GPU compiler. A failed variant
+		// must not yield a non-null shader that replaces the last good material.
+		bad_vertex :: `#pragma usage opaque shadow
+void vertex() { POSITION.x += missing_vertex_input; }
+void fragment() { ALBEDO = vec3(1.0); }`
+		assert(os.write_entire_file("build/"+SHADER_PATH, bad_vertex) == nil)
+		manager.material_texture_watches[SHADER_PATH] = -2
+		assets.refresh_materials(&manager)
+		assert(sample(&ctx, &world, &manager, 1) == blue, "GPU compile failure keeps the last good shader")
+		assert(ctx.r3d_materials[MATERIAL_PATH].material.shader == shader)
+	}
 	assert(os.write_entire_file("build/"+SHADER_PATH, SHADER) == nil)
 	manager.material_texture_watches[SHADER_PATH] = -2
 	assets.refresh_materials(&manager)

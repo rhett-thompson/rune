@@ -24,8 +24,10 @@ float cloudNoise(vec3 p) {
     vec2 a=vec2(mod(z0,8.0),floor(z0/8.0))*34.0;
     vec2 b=vec2(mod(z1,8.0),floor(z1/8.0))*34.0;
     vec2 uv=q.xy+1.5;
-    return mix(texture(u_noise,(a+uv)/vec2(272.0,136.0)).r,
-               texture(u_noise,(b+uv)/vec2(272.0,136.0)).r,fract(q.z));
+    // The atlas has one level. Rays exit independently, so implicit
+    // texture derivatives are unavailable inside the march.
+    return mix(textureLod(u_noise,(a+uv)/vec2(272.0,136.0),0.0).r,
+               textureLod(u_noise,(b+uv)/vec2(272.0,136.0),0.0).r,fract(q.z));
 }
 
 float cloudDensity(vec3 position, bool detail) {

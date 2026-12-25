@@ -108,6 +108,10 @@ try {
     run(["git", "-C", source, "apply", "--check", outputColorPatch]);
     run(["git", "-C", source, "apply", outputColorPatch]);
     run(["git", "-C", source, "apply", "--reverse", "--check", outputColorPatch]);
+    var portabilityPatch = fs.BuildPath(nativeRoot, "shader-portability.patch");
+    run(["git", "-C", source, "apply", "--check", portabilityPatch]);
+    run(["git", "-C", source, "apply", portabilityPatch]);
+    run(["git", "-C", source, "apply", "--reverse", "--check", portabilityPatch]);
     var headerRoot = fs.BuildPath(work, "headers"); mkdir(headerRoot);
     for (var i = 0; i < headers.length; ++i) fs.CopyFile(fs.BuildPath(raylibHeaders, headers[i]), fs.BuildPath(headerRoot, headers[i]), true);
     fs.CopyFile(fs.BuildPath(nativeRoot, "r3d_config.h"), fs.BuildPath(headerRoot, "r3d_config.h"), true);

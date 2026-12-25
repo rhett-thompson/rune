@@ -243,6 +243,13 @@ an NVIDIA GTX 1060 passed the serial asset tests and
 own image/shader edits, failed-shader retention, distinct sampler variants and
 ORM retirement/release. These checks do not establish Linux runtime behavior.
 
+On patched Windows and Linux AMD64 builds the surface hook runs before
+automatic alpha rejection. Both original and final alpha still determine
+coverage. See `docs/surface-shaders.md` for derivative ordering. On Windows
+AMD64 with Intel Arc and GLSL 3.30, `tools/material_shader_validation --runtime`
+confirmed that a failed vertex compile preserved the previous material and
+that a subsequent valid edit recovered. The Linux object was cross-compiled.
+
 Camera-local 3D foreground views use `r3d_bridge.Render_View3D` and
 `render_view_3d` with their own camera and `ecs.PostProcessing` profile. Submit
 ordinary R3D geometry through its callback and reuse the bridge model/material

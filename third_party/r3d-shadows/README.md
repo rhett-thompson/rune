@@ -10,8 +10,9 @@ changes are in [stable-projection.patch](stable-projection.patch),
 [depth-only.patch](depth-only.patch),
 [ambient-effects.patch](ambient-effects.patch),
 [bloom-resolution.patch](bloom-resolution.patch),
-[output-antialiasing.patch](output-antialiasing.patch), and
-[output-color.patch](output-color.patch). Rune's bridge loads the included
+[output-antialiasing.patch](output-antialiasing.patch),
+[output-color.patch](output-color.patch), and
+[shader-portability.patch](shader-portability.patch). Rune's bridge loads the included
 objects on Windows AMD64 and Linux AMD64. They replace four members of the
 bundled native archive without modifying the r3d-odin submodule or its bindings.
 Other targets use the upstream renderer.
@@ -21,6 +22,19 @@ before the fractional power in sRGB conversion. Contrast and saturation above
 one can push dark channels below zero. Passing those values to GLSL `pow`
 can add spurious color on some drivers. The runtime post-processing validator
 checks saturated primary colors and black through the actual output pass.
+
+The portability patch also clips negative bloom inputs before sRGB conversion.
+Shadow fades use increasing interpolation limits. Equal spot cutoffs give a
+hard cone, and zero screen-edge fade disables the SSGI or SSR border fade.
+Sky and billboard directions have defined fallbacks at the poles. Material
+and decal clipping runs after texture reads and custom fragment derivatives.
+Depth and normal buffer reads use explicit level zero in divergent ray loops.
+
+In the pinned shader loader, the early-exit macro broke out of its own loop
+and let a failed compilation report success. The patch unwinds the source
+stack once and returns failure, allowing material reload to retain the last
+working shader. The material validator intentionally sends an undeclared
+vertex input to the GPU to check this path.
 
 Full-resolution bloom evaluates the existing highlight prefilter at each scene
 pixel. It retains the half-resolution mip chain and its filter offsets for the
@@ -162,6 +176,13 @@ version directives; include fragments such as `include/user/scene.vert` must
 never replace the same-named scene entry point.
 
 ## Validation
+
+On Windows AMD64 with Intel Arc Graphics and GLSL 3.30 (32.0.101.8991),
+`tools/material_shader_validation --runtime` retained the previous material
+through a GPU compiler failure and accepted the repaired source.
+`tools/post_processing_validation --runtime` exercised zero SSGI and SSR edge
+fades, grading and bloom. Cloud volume and light shadow runtime checks passed
+on the same setup. Linux AMD64 objects were cross-compiled only.
 
 On 2026-12-01, `tools/post_processing_validation --runtime` passed on Windows
 AMD64 with GLFW, an RTX 5070, and OpenGL 3.3. Full-resolution bloom eliminated

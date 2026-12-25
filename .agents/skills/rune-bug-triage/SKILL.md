@@ -14,6 +14,8 @@ linker requirements, choosing validation coverage, and identifying the exact
 source snapshot and executable being tested.
 For hue shifts in saturated scenes, see
 [false color after grading](references/dependency-pitfalls.md#false-color-after-grading).
+For shader compile errors, reload failures or GPU-specific edge artifacts, see
+[shader portability](references/dependency-pitfalls.md#shader-portability).
 For SSAO or combined ambient-effect regressions, see
 [native ambient effects](references/dependency-pitfalls.md#native-ambient-effects).
 For heightmap edit stalls or chunk seam regressions, see the terrain notes in
