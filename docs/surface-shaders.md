@@ -27,13 +27,25 @@ void fragment() {
 }
 ```
 
-Vertex `POSITION`, `NORMAL`, and `TEXCOORD` are mutable. The fragment hook runs
-after standard albedo, emission, normal, and ORM maps have been sampled. It can
-read or modify `ALBEDO`, `ALPHA`, `EMISSION`, `NORMAL_MAP`, `ROUGHNESS`,
-`METALNESS`, `OCCLUSION`, and `SPECULAR`. `NORMAL_MAP` is an encoded tangent-space
-normal in the 0–1 range. The usual PBR normal conversion and lighting run after
-the hook. The r3d functions `SampleAlbedo`, `SampleNormal`, `SampleEmission`,
+Vertex `POSITION`, `NORMAL`, and `TEXCOORD` are mutable. With automatic
+material fetching, the fragment hook receives `ALBEDO` and `ALPHA`.
+The lit geometry pass also supplies `EMISSION`, `NORMAL_MAP`, `ROUGHNESS`,
+`METALNESS`, `OCCLUSION`, and `SPECULAR`. Unlit and depth variants skip
+the automatic emission, normal and ORM samples.
+
+`NORMAL_MAP` encodes a tangent-space normal in the 0–1 range. In the
+[patched forward pass](../third_party/r3d-shadows/shader-portability.patch),
+lighting uses the normal texture sampled before the fragment hook. Changing
+`NORMAL_MAP` alone in that hook has no effect on the forward lighting normal.
+The r3d functions `SampleAlbedo`, `SampleNormal`, `SampleEmission`,
 `SampleOrm`, and `FetchMaterial` support resampling the existing maps at other UVs.
+
+Leave unused material maps unset. On Windows and Linux AMD64 the built-in
+geometry shader can substitute the default texels directly. Custom hooks
+keep the normal sampling path. When comparing a custom shader against the
+built-in result, use the [pinned fallback texels](../third_party/r3d-shadows/README.md)
+for any explicit substitutes. The default normal has red and green values
+of `127/255`, slightly below `0.5`.
 
 On Rune's patched Windows and Linux AMD64 renderer, the automatic material
 fetch records the original alpha test. The renderer discards fragments that

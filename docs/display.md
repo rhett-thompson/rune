@@ -274,10 +274,10 @@ Set `render_2d.policy` in its `project.json` before launching to try another
 policy. The runtime validator below checks fit, stretch, and integer scaling.
 
 ```powershell
-# Windows PowerShell; on Linux omit .exe and -linker:msvc, and use ./build/...
+# On Linux use sh tools/odin.sh, omit .exe and -linker:msvc, and run ./build/...
 New-Item -ItemType Directory -Force build | Out-Null
 $exe = '.exe'
-odin build tools/resolution_validation -linker:msvc -collection:rune=rune "-out:build/resolution_validation$exe"
+.\tools\odin.bat build tools/resolution_validation -linker:msvc -collection:rune=rune "-out:build/resolution_validation$exe"
 & "./build/resolution_validation$exe" --runtime
 ```
 
@@ -302,12 +302,16 @@ odin build tools/resolution_validation -linker:msvc -collection:rune=rune "-out:
   For supersampling, use a scale above 1.0. At 2.0, a full-frame draw renders
   four times as many pixels and R3D averages a 2×2 group into each output pixel.
   Fractional scales use the same linear downsampling filter. The resolve
-  presents scene depth for subsequent draws, and UI stays at window resolution.
+  presents scene depth for subsequent draws by default, and UI stays at window resolution.
   Dimensions are rounded to pixels and applied on the next scene draw only
   when they change. The bridge reduces both axes together if a GPU texture
   or viewport limit is reached. Empty/minimized framebuffers retain existing targets.
   Scale has no effect while `match_framebuffer` is false. Reapply the desired
   scale when constructing a new bridge after renderer shutdown.
+- When only 2D UI follows the scene, [color-only presentation](post-processing.md#window-presentation)
+  can skip the depth copy at native size or with integer nearest-neighbor
+  upscaling. Direct FXAA requires the scene to match the physical framebuffer
+  exactly. A larger supersampled scene still uses the regular resolve.
 - `tools/post_processing_validation --runtime` checks that supersampling
   recovers subpixel geometry and outputs at the window resolution. The 150%,
   200%, and odd-dimension cases passed on Windows AMD64 with GLFW, an RTX 5070,
@@ -349,10 +353,10 @@ remain Windows-only. These results cover the exercised X11 paths, not native
 Wayland, minimized restoration, or hardware GPU behavior.
 
 ```powershell
-# Windows PowerShell; on Linux omit .exe and -linker:msvc, and use ./build/...
+# On Linux use sh tools/odin.sh, omit .exe and -linker:msvc, and run ./build/...
 New-Item -ItemType Directory -Force build | Out-Null
 $exe = '.exe'
-odin build tools/window_validation -linker:msvc -collection:rune=rune "-out:build/window_validation$exe"
+.\tools\odin.bat build tools/window_validation -linker:msvc -collection:rune=rune "-out:build/window_validation$exe"
 & "./build/window_validation$exe"
 & "./build/window_validation$exe" --frame-pacing-runtime
 & "./build/window_validation$exe" --display-runtime

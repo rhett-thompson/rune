@@ -267,8 +267,10 @@ is independent of F3 and included in console captures:
 .\tools\console.bat --directory build/console/navigation --command 'capture build/captures/navmesh.png' --json
 ```
 
-Scene loops draw it through the active `Camera3D`. Games with custom camera
-rendering, including the Navigation 3D demo, can call
+Scene loops draw it with the active camera's pose and projection and raylib's
+global clip distances. Keep [scene depth](post-processing.md#window-presentation)
+available for the overlay. Games with custom camera rendering, including the
+Navigation 3D demo, can call
 `gizmos.draw_navmeshes_3d(world, game.gizmos.navmesh_entity, game.gizmos.navmesh_runtime_entity)` inside their 3D camera
 mode when `game.gizmos.navmeshes` is true. The helper borrows current meshes and
 does not require a transform on the navigation entity. The optional third argument
@@ -285,8 +287,9 @@ is needed. Both helpers preserve scene depth testing and avoid depth writes.
 Run the CPU-only baker from the repository root:
 
 ```powershell
-odin run tools/navmesh_baker -linker:msvc -collection:rune=rune -- examples/navigation_3d/course.navbake.json
-odin run tools/navmesh_baker -linker:msvc -collection:rune=rune -- examples/terrain_3d/terrain.navbake.json
+.\tools\odin.bat build tools/navmesh_baker -linker:msvc -collection:rune=rune -out:build/navmesh_baker.exe
+./build/navmesh_baker.exe examples/navigation_3d/course.navbake.json
+./build/navmesh_baker.exe examples/terrain_3d/terrain.navbake.json
 ```
 
 A `*.navbake.json` file selects the scene, output asset and agent settings:
@@ -343,8 +346,14 @@ The scene collector includes enabled static `BoxCollider` geometry and collision
 blockers and never walkable roofs. Sensors, dynamic/kinematic bodies and agents
 are excluded. Box and sphere placement follows their actual Box3D Transform;
 terrain includes its accumulated parent translation, rotation and positive scale.
-Visual-only model renderers are not collision sources. Export model triangles or
-append procedural geometry through the API below when a level uses those sources.
+The collector reloads each terrain descriptor from disk, including any
+[tint image](terrain.md#up-to-16-layers). A broken tint can fail the bake
+even though color has no effect on walkability. Save height edits before baking.
+
+The collector skips visual-only models and runtime static meshes, including
+those installed with `ecs.set_static_collision_mesh`. To include them, append
+the game's source triangles to the collected geometry with
+`navigation.append_bake_triangles_3d` before calling `navigation.bake_mesh_3d`.
 
 The baker clips source triangles into an X/Z grid and builds separate vertical
 surface layers in each cell. It rejects steep slopes, partial support, low headroom
@@ -559,12 +568,14 @@ its planned route is complete.
 ## Validation
 
 ```powershell
-odin run tools/navigation_3d_validation -linker:msvc -collection:rune=rune -out:build/navigation_3d_validation.exe
-odin run tools/navigation_3d_validation -linker:msvc -collection:rune=rune -out:build/navigation_3d_validation.exe -- --runtime
-odin run tools/navigation_bake_validation -linker:msvc -collection:rune=rune -out:build/navigation_bake_validation.exe
+.\tools\odin.bat build tools/navigation_3d_validation -linker:msvc -collection:rune=rune -out:build/navigation_3d_validation.exe
+./build/navigation_3d_validation.exe
+./build/navigation_3d_validation.exe --runtime
+.\tools\odin.bat run tools/navigation_bake_validation -linker:msvc -collection:rune=rune -out:build/navigation_bake_validation.exe
 ```
 
-Use an extensionless output on Linux. Headless checks cover geometry/topology,
+On Linux, use `sh tools/odin.sh` and omit `-linker:msvc` and `.exe`.
+Headless checks cover geometry/topology,
 corridor containment, ramp traversal, overlapping floors, clearance and slope
 limits, unreachable/blocked paths, native and Transform movement, turning,
 predictive stopping, corner slowdown, speed-preserving replanning, teleportation,

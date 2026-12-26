@@ -18,11 +18,11 @@ Details are decorative; terrain collision and the baked navmesh describe the gro
 From the repository root:
 
 ```powershell
-odin build examples/terrain_3d -o:none -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/terrain_3d.exe
+.\tools\odin.bat build examples/terrain_3d -o:none -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/terrain_3d.exe
 ./build/terrain_3d.exe
 ```
 
-On Linux, omit `.exe` and `-linker:msvc`. The example is also available in the
+On Linux, use `sh tools/odin.sh` and omit `.exe` and `-linker:msvc`. The example is also available in the
 launcher.
 
 WASD moves, Shift sprints, Space jumps, Escape captures/releases the mouse,
@@ -45,13 +45,20 @@ Tune each entry in `layers` in `assets/hills.terrain.json`: `height` and `slope`
 set fade-in start/end and fade-out start/end, `weight` adjusts contribution, and
 `tile_size` sets terrain units per repeat. The base material is white so it
 preserves the texture colors. Optional `control_maps` can replace automatic
-rules with two RGBA weight maps for the eight layers; see the terrain guide.
+rules with two RGBA weight maps for the eight layers.
+
+To try [vertex tint](../../docs/terrain.md#up-to-16-layers), create a
+257×257 RGB PNG at `examples/terrain_3d/assets/hills-tint.png`. Start with
+white and paint a patch of pale green. Add `"tint": "assets/hills-tint.png"`
+next to `heightmap` in `assets/hills.terrain.json`. The patch colors the
+ground without moving trees or changing layer weights. Remove the field
+to restore the original colors.
 
 The example includes a navmesh baked directly from the transformed terrain's
 heightmap triangles. After changing the heightmap or its placement, rebuild it:
 
 ```powershell
-odin run tools/navmesh_baker -linker:msvc -collection:rune=rune -- examples/terrain_3d/terrain.navbake.json
+.\tools\odin.bat run tools/navmesh_baker -linker:msvc -collection:rune=rune -out:build/navmesh_baker.exe -- examples/terrain_3d/terrain.navbake.json
 ```
 
 The running example hot reloads the result. `terrain.navbake.json` uses 3-unit

@@ -168,4 +168,6 @@ tools/odin.bat build tools/foreground_view_validation -o:none -linker:msvc -coll
 build/foreground_view_validation.exe --runtime
 ```
 
+The fixture shortens the foreground far plane, checks that the model clips
+out and verifies that the global rlgl distances stay unchanged.
 Add `--capture` to save the fixture images under `build/foreground-view-validation/`.

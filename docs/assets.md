@@ -164,6 +164,12 @@ carry a revision for each successful installation. The terrain bridge uses it
 to publish packed control pixels and dependent surface-filtered detail batches
 together, without rebuilding the ground mesh or collider.
 
+The optional terrain `tint` image follows `hot_reload.terrains` alongside the
+descriptor and heightmap. A successful tint edit rebuilds the whole terrain
+and replaces unsaved height edits. A failed reload keeps the previous terrain
+and watches for a repair. Save pending sculpt edits before changing the tint.
+See [terrain reload and ownership](terrain.md#file-reload-and-ownership).
+
 `draw_scene_ex` automatically calls `r3d_bridge.pump_material_jobs` before
 material submission. It freezes which completions are eligible and permits at
 most one material replacement per draw. Direct custom material loops call that

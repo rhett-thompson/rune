@@ -38,8 +38,11 @@ sh build.sh --rune-root "$rune_root"
 ```
 
 For existing games, inspect their own `project.json`, `main.odin`, local schemas,
-and build helpers. The generated entry point uses `rune.init_project()`, then
-`rune.run(&engine)` for the startup scene. Development binaries in `GAME_ROOT/build/`
+and build helpers. Check the success flag from `rune.init_project()` before
+registering shutdown, initializing a renderer or entering `rune.run(&engine)`.
+If window creation returns without a ready window, Rune cleans up startup
+resources. Hidden runs still need a graphics context. See `docs/display.md`.
+Development binaries in `GAME_ROOT/build/`
 find `../project.json` relative to the executable, independently of CWD.
 Examples instead commonly initialize `examples/<name>/project.json` from
 `RUNE_ROOT` and can import `examples/shared` or neighboring assets. Reuse their

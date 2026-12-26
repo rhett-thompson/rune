@@ -49,9 +49,11 @@ controller. Place those on separate entities.
 }
 ```
 
-All referenced paths are relative to the **project root**, including paths inside
-the descriptor. Absolute paths are also accepted. The schema is
-`schemas/terrain.schema.json`; `*.terrain.json` files get completion in VS Code.
+Use paths relative to the **project root**, including inside the descriptor.
+The runtime terrain loader accepts absolute paths, but the
+[publisher](publishing.md) rejects them even for files inside the project.
+VS Code uses [the terrain schema](../schemas/terrain.schema.json) for
+completion in `*.terrain.json` files.
 
 - `resolution` counts samples, including the final row and column. Each axis
   supports 2–513 samples. Rectangular maps and partial chunks are supported.
@@ -143,11 +145,11 @@ Close views sample the control maps bilinearly. When a screen pixel covers
 multiple texels, the shader blends adjacent mip levels using the X and Z
 footprints of the pixel. Each level clamps to its own map's texel centers.
 Only the rendered coverage changes with viewing distance. Surface queries and
-detail placement always use the full-resolution weights. Mip filtering of
+detail placement always use the packed level-zero weights. Mip filtering of
 control maps is independent of each material's filtering settings.
 
 For per-vertex color, add `"tint": "assets/ground-tint.png"` alongside
-`layers`. At least one layer is required. Use an RGB or RGBA image matching
+`layers`. At least one layer is required. Use an RGB or RGBA PNG matching
 the heightmap's exact resolution and orientation, up to 64 MiB encoded.
 The alpha channel is ignored. Rune converts display-space RGB to linear
 vertex colors with the layer shader's 2.2 power curve before interpolation.
@@ -164,14 +166,18 @@ Rune resizes color, normal and ORM maps with nearest sampling to the largest
 map size in their group, up to 1024 pixels per side. If the group would
 exceed the renderer's width limit, Rune reduces its 1024-pixel cells to 512.
 For example, eight full-resolution layers in one atlas need 8192 pixels of
-texture width. Control maps share a common size up to 2048 pixels per side.
-The bridge also retains the packed control pixels for CPU queries and filters.
+texture width. For control maps, the bridge takes the largest source width
+and height independently, caps each at 2048 and resizes smaller or larger
+maps to that common grid with nearest-neighbor sampling. It retains these
+packed pixels for CPU queries and filters.
 Large sets cost more texture memory and sampling work. Use only the layers needed.
 
 Material and control-map edits hot reload without rebuilding terrain geometry.
 Successful paint reloads refresh surface-filtered details. Invalid reloads
-retain the last working mask and details. Missing first-time assets fall back
-to the base terrain material and report diagnostics. Use a white base
+retain the last working mask and details. If a layer or control map fails
+on first load, the renderer uses the base terrain material and reports a
+diagnostic. A missing or invalid `tint` instead prevents the terrain itself
+from loading until repaired. Use a white base
 material to preserve layer colors. Base lighting, emission, alpha and shadows
 still control the entire terrain; layer transparency/emission are not blended.
 
@@ -200,7 +206,7 @@ renderer at mip level zero.
 
 Add an optional `blend` object to the terrain descriptor to mix three materials
 or color textures automatically. Paths are relative to the project root, as for the
-heightmap. Existing descriptors without `blend` keep their single material.
+heightmap. Omit both `blend` and `layers` to use only the base material.
 
 ```json
 "blend": {
@@ -373,12 +379,12 @@ dynamic rigid bodies, physics queries, layer masks, and contact events. Query
 hits identify the component as `Terrain`. During a runtime height preview,
 collision continues to use the last committed heights.
 
-Terrain supports rotation, translation, and positive nonuniform scale. Parent
-transforms follow Rune's existing renderer convention: positions and Euler
-angles add and scales multiply. A missing Transform, zero/negative scale, or
-disabled ancestor omits both rendering and collision. Avoid enormous scales;
-the sample resolution cap is a practical first-version limit, not an open-world
-performance guarantee.
+Terrain supports rotation, translation, and positive nonuniform scale.
+The parent scales and rotates the terrain's local offset before adding its
+own position. Orientations compose through quaternions and scales multiply
+componentwise. See [Transform](components.md#transform) for the limits of
+rotated nonuniform scale. A missing Transform, nonpositive world scale or
+disabled ancestor omits both rendering and collision.
 
 ## Code, reload, and lifetime
 
@@ -390,7 +396,7 @@ with Windows PowerShell:
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
 $exe = '.exe'
-odin run tools/navmesh_baker -linker:msvc -collection:rune=rune "-out:build/navmesh_baker$exe" -- examples/terrain_3d/terrain.navbake.json
+.\tools\odin.bat run tools/navmesh_baker -linker:msvc -collection:rune=rune "-out:build/navmesh_baker$exe" -- examples/terrain_3d/terrain.navbake.json
 ```
 
 Press **N** in Highland Walk to inspect the result.
@@ -403,9 +409,8 @@ settings := ecs.default_terrain()
 settings.asset = "assets/hills.terrain.json"
 ecs.add(world, registry, entity, settings)
 
-settings.collision = false
-ecs.set(world, entity, settings)
-
+// In a custom loop, synchronize newly added terrain before sampling.
+ecs.sync_terrains(world, manager)
 data, revision, ready := ecs.terrain_runtime(world, entity)
 if ready {
     local_height, inside := terrain.sample_height(data, 12, 34)
@@ -413,11 +418,27 @@ if ready {
 ```
 
 Import `rune:terrain` for CPU data loading, grid positions/normals, and local
-height sampling. `sample_height` interpolates the actual triangles, not a
-bilinear surface. For world-space queries, use `ecs.physics_3d_raycast`.
+height sampling. `sample_height` interpolates the actual terrain triangles.
+For world-space hits on collision-enabled terrain, use `ecs.physics_3d_raycast`.
+Setting `settings.collision = false` before installation keeps local sampling
+available and excludes the terrain from physics queries.
 Reacquire read-only `terrain_runtime` data after terrain edits or terrain
 synchronization. `terrain.clone` creates an independent owned copy, released
 with `terrain.destroy`.
+
+For a standalone loader, call
+`data, watched_heightmap, err := terrain.load(root, path, &watched_tint)`
+with a `watched_tint: string` variable. Omit the last argument if you only
+need the heightmap watch path. An empty error string means success. Release
+the owned result with `terrain.destroy(&data)`. Both watch paths use scratch
+storage, so copy them before resetting the temporary allocator. Once the
+heightmap decodes, the loader reports the requested tint path even if the
+tint fails to load. This lets a file watcher retry when the image is repaired.
+
+`data.tint` contains display-space RGB bytes in heightmap order, with X
+varying fastest. `terrain.tint_at(data, x, z)` takes integer grid indices
+and returns the linear RGB8 multiplier used at that vertex. Missing tint
+or an out-of-bounds sample returns white.
 
 ### Preview and commit height edits
 

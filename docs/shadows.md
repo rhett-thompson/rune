@@ -108,7 +108,9 @@ light's position does not move its shadow coverage. The projection also retains
 the backend's fixed 100-unit depth extension toward potential casters.
 
 On Windows/Linux AMD64, the bridge fits directional shadows around the camera
-position with enough coverage for the far-plane corners in every orientation.
+position using the frustum corners at the light's `range` in every orientation.
+Changing [`Camera3D.far`](components.md#camera3d) clips the view independently.
+To extend the directional shadow fade, adjust the light's range.
 Turning the camera leaves the shadow matrix and caster clipping volume unchanged,
 so distant casters no longer appear or disappear merely because of a look turn.
 Camera movement, FOV, aspect ratio, light direction, and shadow range changes

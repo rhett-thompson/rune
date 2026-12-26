@@ -15,3 +15,9 @@ third_party/r3d-shadows/output-antialiasing.patch text eol=lf whitespace=-blank-
 third_party/r3d-shadows/output-color.patch text eol=lf whitespace=-blank-at-eol
 third_party/r3d-shadows/shader-portability.patch text eol=lf whitespace=-blank-at-eol
 third_party/r3d-shadows/scene-output.patch text eol=lf whitespace=-blank-at-eol
+third_party/r3d-shadows/forward-lights.patch text eol=lf whitespace=-blank-at-eol
+third_party/r3d-shadows/deferred-lighting.patch text eol=lf whitespace=-blank-at-eol
+third_party/r3d-shadows/optional-geometry-normal.patch text eol=lf whitespace=-blank-at-eol
+third_party/r3d-shadows/direct-fxaa.patch text eol=lf whitespace=-blank-at-eol
+third_party/r3d-shadows/geometry-maps.patch text eol=lf whitespace=-blank-at-eol
+third_party/r3d-shadows/directional-batches.patch text eol=lf whitespace=-blank-at-eol

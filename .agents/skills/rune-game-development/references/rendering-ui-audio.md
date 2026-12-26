@@ -111,6 +111,22 @@ to each batch, is reserved on the owner before dispatch, appears in renderer
 memory estimates, and is released at shutdown. Direct CPU helper users also
 delete `Particle_Billboard_Batch.sort_scratch` with their other prepared arrays.
 
+## Native material and lighting checks
+
+Leave missing material maps unset. The patched built-in geometry shader can
+use their default texels directly. Custom shaders retain the original sampling
+path. Consecutive unshadowed directional lights can share a deferred draw
+without changing the light budget. Grouped contributions round to RGB16F
+once per group. Compare linear diffuse and specular values before tone mapping
+when checking small differences. See `third_party/r3d-shadows/README.md`
+and `tools/post_processing_validation --runtime`.
+
+Check the active pass before debugging a custom normal. Forward lighting
+uses the normal texture sampled before the fragment hook. The bridge also
+leaves the native spot cutoffs at their defaults even when the light gizmo
+uses an authored `outer_angle`. See `docs/surface-shaders.md` and
+`docs/components.md#spotlight`.
+
 ## Custom pass before transparency
 
 When `r3d_bridge.PRE_TRANSPARENCY_SHADERS_SUPPORTED` is true, pass a loaded
@@ -120,12 +136,27 @@ Rune borrows the shader for one draw. Keep its samplers alive through that
 draw and unload the shader before bridge shutdown. Other targets ignore
 the field. See `docs/post-processing.md` and `rune/r3d_bridge/r3d_bridge.odin`.
 
-## Distortion volumes
+## Camera clipping and presentation
+
+Set `Camera3D.near` and `far` independently in world units. Each zero
+inherits the corresponding rlgl plane. Use `ecs.resolve_camera_clip_planes`
+with the renderer's defaults before constructing a CPU picking ray. An
+invalid resolved range fails the draw. The console already uses the active
+camera's range for picks and brackets. The R3D bridge applies the same
+range to its grid and collider draws. F3 and navmesh gizmos use raylib's
+global clip distances. Foreground views have their own
+`Render_View3D_Settings.near` and `far`. See `docs/components.md#camera3d`
+and `docs/overlays-3d.md`.
 
 When only 2D UI follows a window draw, `Scene3D_Settings.color_only_presentation`
-allows the bridge to skip copying depth on supported native targets. Leave the
-default for later 3D passes that test scene depth. See
-`third_party/r3d-shadows/README.md` for supported window and filter modes.
+allows the bridge to skip copying depth on supported native targets. FXAA
+can then render straight to a full, non-MSAA window at 1:1 if no FINAL
+effects follow it and the bridge draws no debug grid or colliders.
+Leave the default for later 3D passes that test scene depth, including
+scene-loop gizmos that need world occlusion. See
+`docs/post-processing.md#window-presentation` for filter and scaling rules.
+
+## Distortion volumes
 
 Pass world-space ellipsoids through `Scene3D_Settings.distortion_volumes` and
 keep the slice alive through the draw. `Distortion_Volume.strength` is a
@@ -147,8 +178,8 @@ See `docs/overlays-3d.md` for setup and texture ownership.
 ## Filtered scene depth
 
 `r3d_bridge.draw_scene_with_filtered_depth(ctx, world, assets, settings, filter)`
-adds optional auxiliary depth while preserving `draw_scene_ex` and the
-`Scene3D_Settings` layout. Pass `Depth_Pass_Filter{ignored_subtrees=roots}` with
+uses the same settings as `draw_scene_ex`. Pass a separate final
+argument `Depth_Pass_Filter{ignored_subtrees=roots}` with
 roots borrowed through the call. Geometry behind excluded subtrees still writes
 depth; materials, entity activation, main scene depth, and normal color remain
 unchanged. Built-in light shafts consume this buffer when active. Empty, stale,
@@ -168,14 +199,16 @@ and `filtered_depth_props_rejected` to distinguish this from a skipped pass.
 Bounds are reused for unchanged poses and stock geometry. Frustum results also
 require matching native clipping planes, with live material and renderer checks
 on every rejection.
-Scene GPU timestamps include this pass and the main view, with possible idle
-gaps during CPU submission; overlay views, game UI and presentation remain
-outside that interval.
+Scene GPU timestamps include this pass and the main view through scene output,
+with possible idle gaps during CPU submission. Earlier overlay views, game UI
+and the window buffer swap remain outside that interval.
 
 For another consumer, call `render_scene_depth` with a caller-owned
 `Depth_Pass3D`. Its `.target.texture` red channel is positive linear view-space
 Z in world units at the native internal resolution. Match the consuming camera
-and sampling projection, check the return value/`.valid` each draw, and destroy
+and sampling projection. Pass `near=component.near, far=component.far` to
+`render_scene_depth` because `rl.Camera3D` carries neither distance.
+Check the return value and `.valid` each draw, and destroy
 the pass before graphics shutdown. The integrated buffer is owned by the bridge.
 Native-hook support matches `render_view_3d` (Windows/Linux amd64); unavailable
 hooks return false without valid stale output. See `docs/filtered-depth.md`.
@@ -271,9 +304,11 @@ See `docs/overlays-3d.md` for profile, coverage and ownership contracts.
 
 For a single-camera scene with many offscreen stock primitives, enable
 `Context.prop_frustum_culling_enabled` and inspect `props_outside_view`.
-This skips eligible submissions before material resolution and preserves
-active shadow casters. Leave it off for native probe captures that need
-off-camera geometry. See `docs/static-geometry.md` for cache and fallback rules.
+This skips eligible submissions before material resolution. JSON meshes
+default to `shadows: true` and bypass this check while bridge shadows are
+enabled, even in a scene without shadow lights. Leave culling off for
+native probe captures that need off-camera geometry. See
+`docs/static-geometry.md` for cache and fallback rules.
 
 For frequently moving render details such as decals, set `occlusion=false`
 when installing a runtime mesh through `ecs.set_static_mesh` or
@@ -323,8 +358,9 @@ vertex normals. `ecs.commit_terrain_region` rebuilds the single collision mesh
 and makes the committed heights available to decorative details. Native
 queries and simulation install the new collision mesh on sync. Check the
 result before depending on the new collision surface. Save heightmap files
-through the game editor. Successful source reload or scene replacement
-supersedes runtime edits. See `docs/terrain.md` and `rune/ecs/terrain.odin`.
+through the game editor. A successful descriptor, heightmap or tint reload
+or scene replacement supersedes runtime edits. Material and paint edits
+reuse the ground mesh. See `docs/terrain.md` and `rune/ecs/terrain.odin`.
 
 Terrain details support optional `density_distance` and `density_min` settings
 for deterministic distance thinning of built-in and custom models. See
@@ -333,7 +369,15 @@ for deterministic distance thinning of built-in and custom models. See
 Author up to 16 material layers per terrain. For painted weights, supply
 one RGBA control map per group of four layers, including any partial group.
 The four maps cover indices 0–3, 4–7, 8–11 and 12–15. Omit the maps for
-automatic height and slope bands. See `schemas/terrain.schema.json`.
+automatic height and slope bands. The shader filters distant paint with
+mipmaps. CPU surface queries and detail placement use base-level weights.
+
+For a color variation that leaves placement and surface tags unchanged,
+set `tint` on a layered terrain descriptor to an RGB or RGBA PNG matching
+the heightmap grid. Alpha is ignored. The publisher follows the image from
+the descriptor. A missing tint can also fail navigation baking because the
+collector reopens the terrain asset. See `schemas/terrain.schema.json`
+and `docs/terrain.md`.
 
 Tag terrain layers with `surface` for gameplay classification. A tag can cover
 several layers. Set the layer's `weight_source` to `bands` for automatic

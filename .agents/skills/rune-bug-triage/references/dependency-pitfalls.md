@@ -487,9 +487,13 @@ completion, and native body installation on a subsequent query or physics sync.
 For 1–16 layers, check the map count in `schemas/terrain.schema.json` and
 `rune/terrain/layers.odin`. Painted terrains need one RGBA map per four
 layers, rounded up. In `rune/r3d_bridge/terrain_layer_set.odin`, the CPU
-keeps each map contiguous in descriptor order. The GPU tiles the same
-pixels in up to two columns and two rows. Check the half-texel clamp in
-`control_group` when weight errors occur at terrain edges.
+keeps each map contiguous in descriptor order. The GPU starts with up to
+two columns and two rows. Thin rectangular mips can become a single strip.
+For edge bleed, compare `control_level` in
+`rune/r3d_bridge/terrain_control_mips.odin` and `terrain_layers.glsl`.
+Check the per-level half-texel clamp and the last usable mip. Compare CPU
+queries against level zero. Distant pixels blend adjacent levels while
+detail placement keeps the original weights.
 
 The native limit in `third_party/r3d-shadows/r3d_config.h` is four custom
 samplers. The terrain shader uses two material atlases, one parameter texture
@@ -509,12 +513,15 @@ filter in `rune/terrain/details.odin` uses a triangle face normal. R3D's packing
 rounds each clamped component times 127 before upload. See
 [`src/r3d_pack.c` at Rune's R3D pin](https://github.com/Bigfoot71/r3d/blob/86303391c92e32418181a8133848a15ba02f060d/src/r3d_pack.c#L39).
 
-The terrain asset watcher tracks descriptor and heightmap changes. A control
+The terrain asset watcher tracks the descriptor, heightmap and optional
+tint image. Tint changes rebuild terrain vertices. Inspect the linear RGB8
+conversion in `rune/terrain/tint.odin` for color mismatches. Check tint-only
+failure and repair with `rune/assets/terrain_tint_test.odin`. A control
 image goes through the texture reload path and advances its installed texture
 revision only on success. The bridge resizes control groups with nearest
 sampling to a common size capped at 2048 pixels per side. Its CPU query and
-filtered details use the same packed RGBA data that the shader samples with
-clamped bilinear filtering. Preserve alpha, authored multipliers, normalized
+filtered details use the same packed RGBA data that the shader samples at
+level zero. Preserve alpha, authored multipliers, normalized
 contributions and the all-zero layer-0 fallback in tests.
 
 Test paint-only reloads independently of descriptor and heightmap reloads.
@@ -557,9 +564,27 @@ passed on that Windows setup. Linux was cross-compiled only.
 For missing distortion, compare the same frozen view in `.Used_Uniforms`
 and `.Full_Uniforms` modes. The latter accepts every volume in every tile.
 Check the final copy separately by clearing `color_only_presentation`.
+At native scale with FXAA last, enabling this option can bypass the
+intermediate scene image. Compare the same input with and without FINAL
+effects. The shader preserves RGB16F rounding before window conversion.
 `tools/post_processing_validation --runtime` compares both paths on a
 tilted block. Its Intel Arc Windows pixel results and the cross-compiled
 Linux coverage are documented in `third_party/r3d-shadows/README.md`.
+
+If CPU time spikes during transparent draws, time light-block updates
+separately from GPU work. Reallocating storage even once per pass can
+stall submission on Intel Arc. `third_party/r3d-shadows/forward-lights.patch`
+updates existing storage and compares adjacent light blocks within one pass.
+For missing decal or shadow detail, check the indexed write masks in
+`optional-geometry-normal.patch` against both target lists. The deferred
+shader needs geometric normals for directional shadow taps.
+
+For shading differences on meshes without maps, compare the built-in geometry
+path with explicit fallback textures. The pinned normal has red and green
+channels of 127/255. For directional light differences, check the batch limit,
+the reset to single-light mode, and the first draw's LightBlock binding.
+The linear attachment tests in `tools/post_processing_validation` account for
+RGB16F rounding differences between per-light and grouped additive blending.
 
 Inspect the driver log for every requested surface variant. On Windows AMD64
 with Intel Arc and GLSL 3.30, the reserved identifier `filter` failed in
@@ -587,6 +612,16 @@ and coarse halo width after a resize.
 
 ## Filtered depth and repeated rendered sweeps
 
+For discrepancies between visible geometry, console picks and auxiliary
+depth, check the active camera's resolved clip planes. A standalone
+`render_scene_depth` takes `near` and `far` separately from the raylib camera.
+Check both projections and a camera switch with different ranges against
+`docs/filtered-depth.md` and `rune/r3d_bridge/camera.odin`.
+Distinguish the bridge's grid and collider overlays from the scene-loop
+F3 and navmesh gizmos. The latter call raylib's `BeginMode3D` in
+`rune/gizmos/gizmos.odin` with global clip distances. Keep window depth
+available when checking their occlusion against scene geometry.
+
 Use `scene_sphere_cast_batch` for related finite-width queries against one
 unchanged World. It shares traversal and composed transforms and rejects world
 bounds before inverse transforms/triangle BVHs. Preserve sphere widths, initial
@@ -601,10 +636,10 @@ cutouts, deformation and alpha-prepass coverage, exclude unlit/ordinary alpha
 surfaces, and skip color/lighting/post stages. Normal CPU occlusion cannot be
 reused because excluded objects can reveal previously hidden architecture.
 
-Scene GPU timestamps now include auxiliary depth and the main view; they can
-contain GPU idle gaps while CPU submissions arrive. They exclude earlier overlay
-views, game UI and presentation. Compare CPU render and filtered-depth timings
-alongside those timestamps rather than treating them as summed shader cost.
+Scene GPU timestamps include auxiliary depth and the main view through the
+final scene draw or blit. They can contain GPU idle gaps while CPU submissions
+arrive. Earlier overlay views, game UI and the window buffer swap fall outside
+this interval. Compare CPU render and filtered-depth timings alongside it.
 See `docs/filtered-depth.md` for the current ownership and sampling contracts.
 
 On 2026-10-31, `tools/filtered_depth_validation` and

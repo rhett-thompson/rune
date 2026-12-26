@@ -128,8 +128,10 @@ frame pacing.
 Object inspection uses the scene attached to the engine loop and its active
 cameras. It converts window coordinates to the game canvas and ignores clicks
 in letterbox bars or within the console panel. A hit through the active
-`Camera3D` takes priority; otherwise, the active `Camera2D` selects the topmost
-matching object by draw order. Picking also works while simulation is paused.
+[`Camera3D`](components.md#camera3d) takes priority. The picking ray and
+selection brackets use that camera's resolved near and far planes. If the
+range is invalid or the segment misses, the active `Camera2D` can still select
+the topmost matching object by draw order. Picking also works while paused.
 Clicks are ignored while a `step`, `profile`, or local inbox reply is pending.
 
 The picked object's own supported rendered bounds are marked with amber corner
@@ -293,7 +295,7 @@ On Windows, build the example, then launch it with an opt-in inbox:
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
-odin build examples/tilemap_2d -o:none -linker:msvc -collection:rune=rune -out:build/tilemap_2d.exe
+.\tools\odin.bat build examples/tilemap_2d -o:none -linker:msvc -collection:rune=rune -out:build/tilemap_2d.exe
 Start-Process -FilePath ./build/tilemap_2d.exe -ArgumentList '--console-dir=build/console/tilemap' -WorkingDirectory (Get-Location).Path -WindowStyle Hidden
 ```
 
@@ -301,7 +303,7 @@ On Linux, use a terminal in a desktop session:
 
 ```bash
 mkdir -p build
-odin build examples/tilemap_2d -o:none -collection:rune=rune -out:build/tilemap_2d
+sh tools/odin.sh build examples/tilemap_2d -o:none -collection:rune=rune -out:build/tilemap_2d
 ./build/tilemap_2d --console-dir=build/console/tilemap
 ```
 

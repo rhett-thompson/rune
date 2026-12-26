@@ -245,6 +245,7 @@
         },
         "edge_fade": {
           "type": "number",
+          "description": "Width of the screen-border fade in normalized coordinates. Zero disables the fade on the patched Windows and Linux AMD64 renderer.",
           "default": 0.1,
           "minimum": 0,
           "maximum": 1
@@ -310,6 +311,7 @@
         },
         "edge_fade": {
           "type": "number",
+          "description": "Width of the screen-border fade in normalized coordinates. Zero disables the fade on the patched Windows and Linux AMD64 renderer.",
           "default": 0.25,
           "minimum": 0,
           "maximum": 1

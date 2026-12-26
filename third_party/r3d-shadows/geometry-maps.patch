@@ -1,0 +1,170 @@
+diff --git a/src/modules/r3d_shader.h b/src/modules/r3d_shader.h
+--- a/src/modules/r3d_shader.h
++++ b/src/modules/r3d_shader.h
+@@ -1406,6 +1406,7 @@
+ bool r3d_shader_load_prepare_cubemap_procedural_sky(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_prepare_cubemap_custom_sky(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_scene_geometry(r3d_shader_custom_t* custom);
++void r3d_shader_set_geometry_maps(int maps);
+ bool r3d_shader_load_scene_forward(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_scene_unlit(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_scene_background(r3d_shader_custom_t* custom);
+diff --git a/src/modules/r3d_shader.c b/src/modules/r3d_shader.c
+--- a/src/modules/r3d_shader.c
++++ b/src/modules/r3d_shader.c
+@@ -792,10 +792,22 @@
+     return true;
+ }
+ 
++// Keep the pinned shader and custom-program layouts unchanged.
++static r3d_shader_uniform_int_t geometryMaps;
++
++void r3d_shader_set_geometry_maps(int maps)
++{
++    if (geometryMaps.val != maps)
++    {
++        glUniform1i(geometryMaps.loc, maps);
++        geometryMaps.val = maps;
++    }
++}
++
+ bool r3d_shader_load_scene_geometry(r3d_shader_custom_t* custom)
+ {
+     const char* VS_DEFINES[] = {"STAGE_VERT", "GEOMETRY"};
+-    const char* FS_DEFINES[] = {"STAGE_FRAG", "GEOMETRY"};
++    const char* FS_DEFINES[] = {"STAGE_FRAG", "GEOMETRY", custom ? NULL : "RUNE_GEOMETRY_MAPS"};
+ 
+     const char* userCode = custom ? custom->program->userCode : NULL;
+ 
+@@ -811,6 +823,11 @@
+ 
+     DECL_SHADER_SELECT(r3d_shader_scene_geometry_t, scene, geometry, custom);
+     LOAD_SHADER_EX(geometry, desc);
++    if (!custom)
++    {
++        // A newly linked program starts with all uniforms zeroed.
++        geometryMaps = (r3d_shader_uniform_int_t){.loc = glGetUniformLocation(geometry->id, "uGeometryMaps")};
++    }
+ 
+     SET_UNIFORM_BUFFER(geometry, FrameBlock, R3D_SHADER_BLOCK_SLOT_FRAME);
+     SET_UNIFORM_BUFFER(geometry, ViewBlock, R3D_SHADER_BLOCK_SLOT_VIEW);
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -74,7 +74,7 @@
+ static void raster_depth_cube(const r3d_render_call_t* call, const Matrix* viewProj, r3d_light_t* light);
+ static void raster_probe_forward(const r3d_render_call_t* call, const r3d_env_probe_t* probe, int face);
+ static void raster_probe_unlit(const r3d_render_call_t* call, const r3d_env_probe_t* probe, int face);
+-static void raster_geometry(const r3d_render_call_t* call, bool matchPrepass);
++static void raster_geometry(const r3d_render_call_t* call, bool matchPrepass, const Matrix** previousModel);
+ static void raster_decal(const r3d_render_call_t* call);
+ static void raster_forward(const r3d_render_call_t* call);
+ static void raster_unlit(const r3d_render_call_t* call);
+@@ -1532,7 +1532,7 @@
+     }
+ }
+ 
+-void raster_geometry(const r3d_render_call_t* call, bool matchPrepass)
++void raster_geometry(const r3d_render_call_t* call, bool matchPrepass, const Matrix** previousModel)
+ {
+     assert(call->type == R3D_RENDER_CALL_MESH); //< Paranoid assert, should be fine
+ 
+@@ -1544,13 +1544,27 @@
+ 
+     R3D_SurfaceShader* shader = call->mesh.material.shader;
+     R3D_SHADER_USE_SELECT(scene.geometry, shader);
++    if (!shader)
++    {
++        int maps = (material->albedo.texture.id   ? 1 : 0)
++                 | (material->normal.texture.id   ? 2 : 0)
++                 | (material->emission.texture.id ? 4 : 0)
++                 | (material->orm.texture.id      ? 8 : 0);
++        r3d_shader_set_geometry_maps(maps);
++    }
+ 
+     /* --- Send matrices --- */
+ 
+-    Matrix matNormal = r3d_matrix_normal(&group->transform);
+-
+-    R3D_SHADER_SET_MAT4_SELECT(scene.geometry, shader, uMatModel, group->transform);
+-    R3D_SHADER_SET_MAT4_SELECT(scene.geometry, shader, uMatNormal, matNormal);
++    // Static chunks often share a transform. Reuse only within this pass
++    // and only for the built-in program. Group storage is stable until End.
++    if (shader || !previousModel || !*previousModel ||
++        memcmp(*previousModel, &group->transform, sizeof(Matrix)) != 0)
++    {
++        Matrix matNormal = r3d_matrix_normal(&group->transform);
++        R3D_SHADER_SET_MAT4_SELECT(scene.geometry, shader, uMatModel, group->transform);
++        R3D_SHADER_SET_MAT4_SELECT(scene.geometry, shader, uMatNormal, matNormal);
++        if (!shader && previousModel) *previousModel = &group->transform;
++    }
+ 
+     /* --- Send skinning related data --- */
+ 
+@@ -2024,6 +2038,7 @@
+ 
+ void pass_scene_geometry(void)
+ {
++    const Matrix* previousModel = NULL;
+     R3D_TARGET_BIND(true, R3D_TARGET_GBUFFER);
+ 
+     r3d_driver_enable(GL_STENCIL_TEST);
+@@ -2037,7 +2052,7 @@
+     {
+         if (!call->mesh.material.unlit)
+         {
+-            raster_geometry(call, false);
++            raster_geometry(call, false, &previousModel);
+         }
+     }
+ 
+@@ -2080,7 +2095,7 @@
+     {
+         if (r3d_render_is_prepass(call))
+         {
+-            raster_geometry(call, true);
++            raster_geometry(call, true, NULL);
+         }
+     }
+ 
+diff --git a/shaders/include/user/scene.frag b/shaders/include/user/scene.frag
+--- a/shaders/include/user/scene.frag
++++ b/shaders/include/user/scene.frag
+@@ -81,16 +81,37 @@
+     return ORM;
+ }
+ 
++#ifdef RUNE_GEOMETRY_MAPS
++uniform int uGeometryMaps;
++#endif
++
+ void FetchMaterial(vec2 texCoord)
+ {
++#ifdef RUNE_GEOMETRY_MAPS
++    // Draw-uniform branches preserve implicit derivatives and alpha cutouts.
++    vec4 color = vColor;
++    if ((uGeometryMaps & 1) != 0) color *= texture(uAlbedoMap, texCoord);
++#else
+     vec4 color = vColor * texture(uAlbedoMap, texCoord);
++#endif
+     ALBEDO = color.rgb;
+     ALPHA = color.a;
+ 
+ #if !defined(UNLIT) && !defined(PROBE_UNLIT) && !defined(DEPTH) && !defined(DEPTH_CUBE)
++#ifdef RUNE_GEOMETRY_MAPS
++    // Match load_white and load_normal in r3d_texture.c, including the
++    // slightly off-centre RGBA8 normal used by untextured materials.
++    EMISSION   = vEmission;
++    NORMAL_MAP = vec3(127.0 / 255.0, 127.0 / 255.0, 1.0);
++    vec3 ORM   = vec3(1.0);
++    if ((uGeometryMaps & 2) != 0) NORMAL_MAP = texture(uNormalMap, texCoord).rgb;
++    if ((uGeometryMaps & 4) != 0) EMISSION *= texture(uEmissionMap, texCoord).rgb;
++    if ((uGeometryMaps & 8) != 0) ORM = texture(uOrmMap, texCoord).rgb;
++#else
+     EMISSION   = vEmission * texture(uEmissionMap, texCoord).rgb;
+     NORMAL_MAP = texture(uNormalMap, texCoord).rgb;
+     vec3 ORM   = texture(uOrmMap, texCoord).rgb;
++#endif
+     OCCLUSION  = uOcclusion * ORM.x;
+     ROUGHNESS  = uRoughness * ORM.y;
+     METALNESS  = uMetalness * ORM.z;

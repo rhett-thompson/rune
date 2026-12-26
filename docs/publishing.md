@@ -340,6 +340,12 @@ Authored resource fields continue to use ordinary filenames.
 
 Traversal follows built-in scene and prefab resource fields, Rune material,
 animation, tileset and terrain descriptors, and glTF/GLB or OBJ/MTL sidecars.
+For a referenced [terrain descriptor](terrain.md#descriptor-and-heightmap),
+the publisher follows the heightmap, optional `tint` image, `control_maps`,
+base and layer materials, blend textures and detail models and materials.
+If game code chooses the descriptor at runtime, declare it in `assets.json`
+so the publisher can discover those dependencies.
+
 The publisher includes each model's `<model>.materials.json` and follows its
 `materials` and `meshes` bindings to their dependencies. MTL textures require
 plain sidecar paths. The planner reports

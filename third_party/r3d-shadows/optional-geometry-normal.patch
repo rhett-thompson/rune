@@ -1,0 +1,30 @@
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -374,10 +374,26 @@
+     r3d_driver_set_stencil_mask(0xFF);
+ 
++    // Rune: decals and directional shadow receivers consume geometric normals.
++    // Keep the texture and cached FBOs intact, including linear depth at output 5.
++    bool needGeomNormal = r3d_render_has_decal();
++    if (!needGeomNormal && hasVisibleShadows)
++    {
++        R3D_LIGHT_FOR_EACH_VISIBLE(light)
++        {
++            if (light->type == R3D_LIGHT_DIR && light->shadowLayer >= 0) needGeomNormal = true;
++        }
++    }
++
++    // GEOM_NORMAL is draw buffer 6 in ALL_DEFERRED and 4 in GBUFFER.
++    if (!needGeomNormal) glColorMaski(6, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+     R3D_TARGET_CLEAR(true, R3D_TARGET_ALL_DEFERRED);
++    if (!needGeomNormal) glColorMaski(6, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+ 
+     if (r3d_render_has_deferred() || r3d_render_has_prepass())
+     {
++        if (!needGeomNormal) glColorMaski(4, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+         if (r3d_render_has_deferred()) pass_scene_geometry();
+         if (r3d_render_has_prepass())  pass_scene_prepass();
++        if (!needGeomNormal) glColorMaski(4, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+         if (r3d_render_has_decal())    pass_scene_decals();
+         if (r3d_light_has_visible())   pass_deferred_lights();

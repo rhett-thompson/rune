@@ -50,6 +50,37 @@ for the draw when the shader is active. The pass is available on Windows and
 Linux AMD64, with SMAA Ultra as the fallback on other targets or when the
 shader fails to load. [Intel's CMAA2 article](https://www.intel.com/content/www/us/en/developer/articles/technical/conservative-morphological-anti-aliasing-20.html)
 
+## Window presentation
+
+By default, Rune presents scene depth along with color so later 3D draws
+can test against the world. If only a HUD or other 2D drawing follows,
+opt in per draw with `Scene3D_Settings.color_only_presentation`. This is a
+bridge setting. It leaves internal scene depth, including
+[filtered depth](filtered-depth.md), available to effects.
+
+```odin
+view := r3d_bridge.Scene3D_Settings{color_only_presentation = true}
+r3d_bridge.draw_scene_ex(&bridge, world, manager, view)
+```
+
+On Windows and Linux AMD64, the patched renderer can skip the depth copy
+when the view fills a non-multisampled window. Drawing the bridge's grid
+or colliders keeps the regular path.
+
+| View with color-only presentation enabled | Result |
+| --- | --- |
+| 1:1 scene output with native FXAA last | FXAA writes directly to the window. |
+| 1:1 with film grain or another `FINAL` shader | The shader runs on the intermediate scene image before the color copy. |
+| Other 1:1 draws or integer nearest-neighbor upscaling | The final copy can skip depth. |
+| Cropped views, downscaling, other upscaling modes or offscreen targets | Rune keeps the regular presentation path. |
+
+Keep the default for depth-tested tools or models drawn after the scene.
+This includes [F3 and navmesh gizmos](../README.md#runtime-gizmos) when
+they need to depth-test against the world. The engine draws them after
+game draw systems, outside the bridge.
+Avoid relying on depth from a fallback path. A resize or filter change can
+make the next frame eligible for color-only output.
+
 ## Bloom and film grain
 
 Bloom spreads HDR highlights before tone mapping. Emissive materials feed it;
@@ -321,21 +352,29 @@ One cached screen pass samples the rendered background without adding tint or
 opacity. Ray/ellipsoid intersections clip against opaque scene depth, fade at the
 ellipsoid boundary and partial visible segments, and reject displaced samples
 that would pull foreground silhouettes into the field. The nearest 32 visible
-volumes are retained; off-screen and subpixel fields are culled, with distant
-fields fading before the cutoff. Overlap displacement is limited to four internal
-render pixels. This is screen-space refraction of visible scene color; it cannot
-reveal surfaces hidden from the camera or distinguish the depth of transparent
-clouds, which do not write opaque depth.
+volumes are retained. Distant fields fade before the half-pixel radius cutoff.
+The effect can only refract visible scene color. Transparent clouds do not
+write opaque depth, so the effect cannot distinguish their depth.
+
+The combined displacement at each pixel defaults to a limit of four internal
+render pixels. Set a volume's `max_displacement_pixels` above four to allow
+a larger offset. Where fields overlap, the largest limit among fields that
+actually contribute after depth checks wins. Raising the limit leaves the
+field's `strength` unchanged.
 
 Rune projects the selected ellipsoids' enclosing boxes into a 64×48 tile mask.
-Each bit identifies a candidate volume. A box crossing a clip plane keeps all
-tiles. Empty tiles return the original scene color immediately. The mask only
+Each bit identifies a candidate volume. The bridge clamps projected bounds
+to the viewport and pads them by one tile. A near or far plane crossing or
+an invalid projection keeps every tile for that volume. Empty tiles return
+the original scene color immediately. The mask only
 skips work, so the ray tests, animation, depth checks and displacement still use
 the scene's internal resolution.
 
 The bridge writes only the uniform matrices needed for those volumes and the
-shader's stop marker. `Render_Stats` reports the selected volume count, matrix
-writes, and CPU time in the uniform setter loop. Set `Context.distortion_mode`
+shader's stop marker. Inspect `Context.frame_stats.distortion_visible_volumes`
+and `distortion_uniform_writes` for the selected volume and matrix counts.
+`distortion_uniform_cpu_ms` times only the uniform setter loop. Tile generation
+and upload happen before that timer starts. Set `Context.distortion_mode`
 to `.Full_Uniforms` for an untiled reference with all sixteen matrices or
 `.Disabled` to inspect the view without the effect.
 
@@ -551,14 +590,14 @@ is active; this component does not load custom shader assets.
 From the repository root:
 
 ```powershell
-odin build examples/post_processing_3d -o:none -thread-count:2 -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/post_processing_3d.exe
+.\tools\odin.bat build examples/post_processing_3d -o:none -thread-count:2 -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/post_processing_3d.exe
 ./build/post_processing_3d.exe --console-dir=build/console/post
 ```
 
 On Linux:
 
 ```sh
-odin build examples/post_processing_3d -o:none -thread-count:2 -collection:rune=rune -collection:r3d=third_party/r3d-odin -out:build/post_processing_3d
+sh tools/odin.sh build examples/post_processing_3d -o:none -thread-count:2 -collection:rune=rune -collection:r3d=third_party/r3d-odin -out:build/post_processing_3d
 ./build/post_processing_3d --console-dir=build/console/post
 ```
 
@@ -569,6 +608,21 @@ D depth of field, T cycles tone mapping, and Up/Down change exposure.
 Left-drag orbits the camera. Edit
 `examples/post_processing_3d/scenes/main.scene.json` while running to reload.
 Glowing material JSON files demonstrate emission feeding bloom.
+
+To check the renderer without building every example, run the focused
+validator from the repository root on Windows after preparing R3D.
+
+```powershell
+.\tools\odin.bat build tools/post_processing_validation -collection:rune=rune -linker:msvc -collection:r3d=third_party/r3d-odin -out:build/post_processing_validation.exe
+./build/post_processing_validation.exe --runtime
+```
+
+The runtime checks compare tiled distortion against the untiled path and
+direct FXAA against intermediate output, including the film grain fallback.
+They also exercise missing material maps, alpha cutouts, geometric normals,
+changing forward lights and grouped directional lights. See the
+[native validation results](../third_party/r3d-shadows/README.md#validation)
+for Windows Intel Arc coverage and Linux cross-compilation limits.
 
 `.\tools\validate.bat --all-examples` includes headless
 post-processing validation. Adding `--runtime` exercises r3d effect rendering,

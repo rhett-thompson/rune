@@ -7,6 +7,8 @@ values index a caller-provided RGBA palette. `fill_box` fills half-open bounds.
 same color index. Solid/solid boundaries are omitted. The caller owns the
 returned `Mesh`. Release it with `geometry.destroy_mesh`, including any UVs.
 
+## Texture coordinates and binary storage
+
 To supply texture coordinates, fill `Mesh.uvs` with one `[2]f32` pair per
 vertex, in vertex order. Split vertices at texture seams and where mirrored
 UV islands meet so each vertex has a single tangent frame. Coordinates can
@@ -28,6 +30,8 @@ supported for optional collision or decoration channels. Delete encoded bytes
 with `delete` and decoded meshes with `destroy_mesh`. Games can embed the
 streams in their own baked-level containers; source fingerprints, materials,
 chunk layout, placement, and other game metadata belong to that container.
+
+## Tubes and voxel chunks
 
 `append_tube(&mesh, points, radius, sides=8, color={255,255,255,255})` adds a
 capped circular tube along a caller-sampled `[][3]f32` path. Side rings follow
@@ -70,6 +74,15 @@ retain their allocation sources and remain owned until `destroy_mesh_chunks`.
 Install meshes into the World afterward on its owning thread. The engine owns
 `game.worker_pool`; standalone callers can create and destroy their own pool.
 See [CPU worker jobs](jobs.md) for configuration, queue fallback, and lifetimes.
+
+## Render and collision meshes
+
+| Goal | Installation call |
+| --- | --- |
+| Draw and collide with the same triangles | `ecs.set_static_mesh(world, entity, mesh)` |
+| Draw the full mesh and collide with a simpler one | `ecs.set_static_mesh(world, entity, mesh, &collision_mesh)` |
+| Draw without a physics body | `ecs.set_static_mesh(world, entity, mesh, collidable=false)` |
+| Provide physics for a separately drawn surface | `ecs.set_static_collision_mesh(world, entity, mesh)` |
 
 Rendered sphere sweeps lazily build a CPU BVH of the visible triangles through
 `ecs.static_mesh_query_acceleration`. This borrowed data is independent of any
@@ -125,6 +138,8 @@ and `collidable` arguments have the same behavior as the copying API. Supply
 independently owned, persistent buffers, and relinquish all aliases on success.
 See [memory maintenance](memory.md) for ownership and diagnostics details.
 
+## Materials and opacity
+
 Add a `MeshRenderer` with `primitive: "static"` to style installed runtime
 geometry. Its `material`, RGBA fallback `color`, and `shadows` switch use the same
 material cache and hot reload as primitive meshes. Vertex colors multiply the
@@ -167,6 +182,8 @@ games own fade timing, pause behavior, and removal after a fade completes.
 These meshes are runtime data, not serialized scene components. Recreate them
 from game-owned data after scene reload. This API does not generate gameplay
 meaning, navigation graphs, or scene JSON.
+
+## Visibility and occlusion
 
 The bridge caches world transforms, draw matrices, and transformed bounds.
 Shared ancestors are checked once per draw; transform, parenting, activation,
@@ -245,6 +262,8 @@ that view; manual/interval shadow maps refresh when the light returns.
 Positions and ranges are tested every draw, even when static visibility is
 cached. R3D also independently frustum-culls local light influence volumes.
 
+## Frame statistics and render caches
+
 `Context.frame_stats` reports the last draw's CPU wall timings, static uploads,
 matrix/bounds rebuilds, cluster tests, skipped meshes, and submitted meshes and
 triangles. Submission counts precede R3D's per-camera/per-shadow culling; they
@@ -284,14 +303,23 @@ counters report `render_entities`, `render_list_rebuilds`,
 `material_hashes`, `material_cache_hits`, and `light_properties_updated`.
 The light property count excludes activation and shadow-profile synchronization.
 
+## Prop culling and instancing
+
 Set `Context.prop_frustum_culling_enabled=true` for single-camera draws to
 reject offscreen stock cubes, planes and quads before material submission.
 The cached render path reuses padded oriented bounds from the filtered depth
 pass. Poses, local bounds and the active frustum control reuse. A rejection
-also checks the current renderer, material and retained GPU material. Active
-shadow casters, billboards, custom shaders, multi-renderer entities and
-unknown bounds keep their normal submissions. The check leaves simulation and
-hierarchy transforms untouched. `props_outside_view` counts saved submissions.
+also checks the current renderer, material and retained GPU material.
+Billboards, custom shaders, multi-renderer entities and unknown bounds keep
+their normal submissions. The check leaves simulation and hierarchy
+transforms untouched.
+
+If `Context.frame_stats.props_outside_view` stays at zero, check
+`MeshRenderer.shadows`. It defaults to `true` in JSON. Unless
+`Context.shadows_disabled` is set, the main view keeps these potential
+casters even when no light currently casts shadows. Set `"shadows": false`
+only on props that should never cast a shadow. The counter measures
+submissions skipped by the bridge, before R3D performs its own culling.
 
 Leave this option off for native reflection probes that capture geometry
 outside the camera view. Enabling instancing uses batch culling instead, and
@@ -320,10 +348,14 @@ each uploading position and rotation). These count bridge mesh submissions,
 including model submeshes, before backend culling and passes.
 `prop_batches_reused` reports reuse of resolved membership on that frame.
 
-Set `Context.gpu_timing_enabled=true` to collect asynchronous OpenGL timestamp
-queries around `R3D_End`. `gpu_backend_ms` measures the whole queued 3D pipeline:
-shadows, scene rendering, volumetric clouds, postprocessing, and final blit.
-It excludes game UI and presentation and does not separate individual passes.
+## GPU timing
+
+Set `Context.gpu_timing_enabled=true` to collect asynchronous OpenGL timestamps.
+`gpu_backend_ms` starts before any [filtered depth pass](filtered-depth.md)
+and ends after the main scene output. It includes auxiliary depth and its
+copy when used, shadows, clouds, post processing and the final scene draw
+or blit. The interval can include GPU idle time during CPU submission.
+Earlier overlay views, game UI and the window buffer swap fall outside it.
 Compare feature toggles at the same camera to estimate their contribution.
 The eight-slot query ring never reads unavailable results or waits for the GPU;
 it skips samples when full. `gpu_supported` reports query availability,
@@ -334,6 +366,8 @@ opt-in in Rune. `Context.cloud_volumes_disabled` skips cloud preparation and
 drawing. The render cache also skips membership contributed by `CloudVolume`.
 Entities with other renderers still contribute to their render lists, and
 cloud entities still supply transforms to any rendered descendants.
+
+## Validation and limits
 
 Run the headless ownership/collision validator (also discovered by
 `.\tools\validate.bat`) from the Rune root:

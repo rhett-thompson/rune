@@ -31,7 +31,7 @@ Use Rune's current `docs/components.md`, schemas, focused guides, and the closes
 working example for API details. Do not load the entire manual or all examples
 for a small feature. Check installed source signatures before inventing calls.
 For terrain mixing with up to 16 material layers and four RGBA control maps,
-surface queries, and detail filtering or distance thinning, see
+vertex tint, surface queries, and detail filtering or distance thinning, see
 `docs/terrain.md` and the rendering reference.
 For model-wide slot or mesh material defaults, use the sidecar described in
 `docs/components.md` under ModelRenderer and in the rendering reference.
@@ -202,14 +202,21 @@ For model-wide slot or mesh material defaults, use the sidecar described in
   for one mesh's albedo and emission. See the [rendering reference](references/rendering-ui-audio.md#rendering-ownership).
 - In custom surface shaders, evaluate derivatives before per-pixel discards
   and check compiler logs for all requested passes. See `docs/surface-shaders.md`.
+- Set `Camera3D.near` and `far` in world units for per-camera clipping.
+  Match those distances in standalone depth draws. See the
+  [rendering reference](references/rendering-ui-audio.md#camera-clipping-and-presentation).
 - For single-camera games, see `docs/static-geometry.md` for early prop
   culling. Use `Scene3D_Settings.color_only_presentation` only when later
-  drawing needs no scene depth. Keep depth for 3D handles and selection.
+  drawing needs no scene depth. Keep depth for depth-tested 3D handles.
+  See `docs/post-processing.md` for direct FXAA conditions and fallbacks.
+  See the rendering reference for [native material and lighting checks](references/rendering-ui-audio.md#native-material-and-lighting-checks).
 - Preview sculpt strokes with `ecs.update_terrain_region` before drawing, for
   example in `ui_update` while paused. Commit with `ecs.commit_terrain_region`
   when collision and decorative details should use the edited heights. Game
   editors own saving source heightmaps. See
   [terrain height previews](references/rendering-ui-audio.md#terrain-height-previews).
+- For authored UVs or collision-only static geometry, see
+  [generated buffer ownership](references/subsystems-and-ownership.md#install-generated-buffers-with-the-correct-owner).
 - Fade installed runtime geometry with `ecs.set_static_mesh_opacity`; it changes
   per-draw material alpha without replacing geometry or changing collision.
   Games own timing and cleanup; mesh replacement resets opacity to one. See

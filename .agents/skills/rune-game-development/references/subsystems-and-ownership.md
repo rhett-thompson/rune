@@ -111,12 +111,22 @@ behavior and the example's explicit host/guest replication flow.
 
 ## Install generated buffers with the correct owner
 
-`ecs.set_static_mesh` copies input geometry; callers still own their source mesh.
-`ecs.set_static_mesh_owned` transfers independently owned persistent vertex/index
-buffers on success and zeros the source; failure leaves it unchanged. Do not
-transfer borrowed slices or frame scratch, or free aliases after a successful
-transfer. Optional collision geometry remains caller-owned and is copied by
-native physics. See `docs/static-geometry.md` and `docs/memory.md`.
+`ecs.set_static_mesh` copies input geometry. Callers keep their source mesh.
+`ecs.set_static_mesh_owned` transfers independently owned persistent vertex,
+index and optional UV buffers on success and zeros the source. Failure
+leaves it unchanged. Never transfer borrowed slices or frame scratch, or free
+aliases after a successful transfer. Box3D copies any separate collision mesh
+and the caller keeps its buffers. See `docs/static-geometry.md` and
+`docs/memory.md`.
+
+Supply one finite `Mesh.uvs` pair per vertex within the half-float range
+or leave the channel empty for planar projection. `geometry.encode_mesh`
+writes RGMS v2 with UVs and v1 without. The decoder reads both versions.
+Use `ecs.set_static_collision_mesh` for a collider without a render mesh.
+Box3D copies its triangles. Release the input after installation and use
+physics queries to hit that surface. The navigation collector skips runtime
+static meshes. To bake them, retain the source triangles and pass them to
+`navigation.append_bake_triangles_3d` before baking. See `docs/navigation-3d.md`.
 
 Use `ecs.set_static_mesh_opacity(world, entity, opacity)` for runtime fades of
 installed geometry without rebuilding buffers or changing collision. Finite

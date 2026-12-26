@@ -257,6 +257,13 @@ and layer edits are reflected in the next query. They only see colliders
 represented in the selected native world; tilemap-only movement and the simple
 `CharacterController` volume are separate systems.
 
+For [runtime static geometry](static-geometry.md), physics queries use the
+installed collision triangles, including meshes installed with
+`ecs.set_static_collision_mesh`. A mesh installed with `collidable=false`
+participates only in [rendered queries](../rune/r3d_bridge/scene_query.md).
+When a mesh has a simplified collider, the two queries can hit different
+points on the same entity.
+
 Layer-only scene hot reload uses the same native-body invalidation as
 `ecs.set_entity_layer_mask`. Entity handles remain valid, and the next query uses
 the updated layer filters in both physics backends. Rebuilding retains component
@@ -368,9 +375,9 @@ created shapes have no automatic Rune entity mapping.
 Run from the repository root:
 
 ```powershell
-odin build examples/physics_queries_2d -o:none -linker:msvc -collection:rune=rune -out:build/physics_queries_2d.exe
+.\tools\odin.bat build examples/physics_queries_2d -o:none -linker:msvc -collection:rune=rune -out:build/physics_queries_2d.exe
 ./build/physics_queries_2d.exe
-odin build tools/physics_query_validation -linker:msvc -collection:rune=rune -out:build/physics_query_validation.exe
+.\tools\odin.bat build tools/physics_query_validation -linker:msvc -collection:rune=rune -out:build/physics_query_validation.exe
 ./build/physics_query_validation.exe
 ```
 

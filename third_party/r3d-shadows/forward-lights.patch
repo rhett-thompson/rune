@@ -1,0 +1,84 @@
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -57,8 +57,14 @@
+ // INTERNAL FUNCTIONS
+ // ========================================
+ 
++// Pass-local state. Probes keep their independent upload path.
++typedef struct {
++    r3d_shader_block_light_array_t block;
++    bool valid;
++} forward_light_cache_t;
++
+ static void update_view_state(R3D_View view);
+-static void upload_light_array_block_for_mesh(const r3d_render_call_t* call, bool shadow);
++static void upload_light_array_block_for_mesh(const r3d_render_call_t* call, bool shadow, forward_light_cache_t* cache);
+ static void upload_frame_block(void);
+ static void upload_view_block(void);
+ static void upload_env_block(void);
+@@ -922,11 +928,12 @@
+     R3D.viewState.aspect = aspect;
+ }
+ 
+-void upload_light_array_block_for_mesh(const r3d_render_call_t* call, bool shadow)
++void upload_light_array_block_for_mesh(const r3d_render_call_t* call, bool shadow, forward_light_cache_t* cache)
+ {
+     assert(call->type == R3D_RENDER_CALL_MESH); //< Paranoid assert, should be fine
+ 
+-    r3d_shader_block_light_array_t lights = {0};
++    r3d_shader_block_light_array_t lights;
++    memset(&lights, 0, sizeof(lights)); // Include std140 padding in the comparison.
+ 
+     R3D_LIGHT_FOR_EACH_VISIBLE(light)
+     {
+@@ -967,7 +974,20 @@
+         }
+     }
+ 
+-    r3d_shader_set_uniform_block(R3D_SHADER_BLOCK_LIGHT_ARRAY, &lights, true);
++    if (cache != NULL)
++    {
++        // Only reuse the immediately preceding light list in this forward pass.
++        // A different list always replaces the whole block before its draw.
++        if (cache->valid && memcmp(&cache->block, &lights, sizeof(lights)) == 0)
++        {
++            r3d_shader_bind_uniform_block(R3D_SHADER_BLOCK_LIGHT_ARRAY);
++            return;
++        }
++        memcpy(&cache->block, &lights, sizeof(lights));
++        cache->valid = true;
++    }
++    // A fresh allocation per mesh can serialize the driver with earlier draws.
++    r3d_shader_set_uniform_block(R3D_SHADER_BLOCK_LIGHT_ARRAY, &lights, cache == NULL);
+ }
+ 
+ void upload_frame_block(void)
+@@ -1919,7 +1939,7 @@
+                 }
+                 else
+                 {
+-                    upload_light_array_block_for_mesh(call, probe->shadows);
++                    upload_light_array_block_for_mesh(call, probe->shadows, NULL);
+                     raster_probe_forward(call, probe, iFace);
+                 }
+             }
+@@ -2611,6 +2631,9 @@
+ 
+     /* --- Render all transparent in order - (prepass/alpha treated as same) --- */
+ 
++    forward_light_cache_t previousLights;
++    previousLights.valid = false;
++
+     r3d_driver_set_depth_mask(GL_FALSE);
+ 
+     R3D_RENDER_FOR_EACH(call, IS_MESH_VISIBLE_CAMERA(call->mesh.instance), frustum, R3D_RENDER_LIST_TRANSPARENT_INST, R3D_RENDER_LIST_TRANSPARENT)
+@@ -2621,7 +2644,7 @@
+         }
+         else
+         {
+-            upload_light_array_block_for_mesh(call, true);
++            upload_light_array_block_for_mesh(call, true, &previousLights);
+             raster_forward(call);
+         }
+     }

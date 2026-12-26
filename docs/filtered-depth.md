@@ -24,8 +24,8 @@ Collision-only static meshes contribute no depth. A separate renderer on the
 same entity or a child still participates in filtering.
 Games must reacquire entity handles after scene replacement or restoration.
 
-This additive entry point preserves the existing `draw_scene_ex` signature and
-`Scene3D_Settings` layout. Active screen-space light shafts use auxiliary depth
+Pass the same settings as `draw_scene_ex`, with the filter as a separate
+final argument. Active screen-space light shafts use auxiliary depth
 when the filter excludes enabled geometry that may touch the sampling frustum.
 With matching main and auxiliary projections, Rune can skip the pass when
 each excluded draw is outside the frustum or is a static mesh that draws only
@@ -121,8 +121,9 @@ count oriented bounds preparation and reuse. `filtered_depth_prop_frustum_tests`
 and `filtered_depth_prop_frustum_reused` count tests and reused results.
 `filtered_depth_prop_cpu_ms` includes culling and submission in the prop loop.
 `gpu_backend_ms` measures the scene GPU timestamp interval including auxiliary
-depth, its copy and the main view. It excludes earlier overlay views, game UI
-and presentation, and can include GPU idle time during CPU submission. It is
+depth, its copy and the main view through the final scene draw or blit.
+It excludes earlier overlay views, game UI and the window buffer swap,
+and can include GPU idle time during CPU submission. It is
 not a sum of GPU shader execution times.
 Separately created `Depth_Pass3D` values belong to the caller: reuse them across
 frames and call `destroy_depth_pass_3d` before closing the graphics context.
@@ -136,9 +137,11 @@ an offscreen exclusion that reenters the frustum, and resource resize/cleanup.
 
 The Windows amd64 GPU fixture is `tools/filtered_depth_validation`. Build it
 with Rune's compiler guard, then run its executable separately as described in
-that tool's README. It checks rear-wall preservation behind an excluded static
-mesh, actual shaft-sampler selection and restoration of the ordinary path,
-normal scene color/depth, unchanged unlit-material participation, material
-cutouts and vertex animation, native target
-resizing, orthographic linearization, and resource cleanup. Linux runtime
-coverage remains separate.
+[the tool's README](../tools/filtered_depth_validation/README.md).
+It changes the camera range between draws, checks the pre-draw frustum
+and confirms that the global rlgl planes stay unchanged. It also checks
+rear-wall visibility behind an excluded mesh, shaft-sampler selection and
+restoration, normal scene color and depth, unlit materials, cutouts, vertex
+animation, target resizing, orthographic linearization and cleanup.
+The per-camera, geometry and depth checks passed on Windows AMD64 with
+Intel Arc Graphics and OpenGL 3.3. Linux runtime coverage remains separate.

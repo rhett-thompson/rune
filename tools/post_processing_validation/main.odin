@@ -359,6 +359,12 @@ validate_runtime :: proc(registry: ^ecs.Component_Registry) {
 	ctx, ok := bridge.init(".", 320, 240)
 	assert(ok)
 	defer bridge.shutdown(&ctx)
+	when bridge.PRE_TRANSPARENCY_SHADERS_SUPPORTED {
+		validate_geometry_normal(ctx.cube)
+		validate_geometry_maps(ctx.cube)
+		validate_directional_lights(ctx.cube)
+	}
+	validate_forward_lights()
 	w := ecs.init()
 	defer ecs.destroy(&w)
 	e := ecs.create_entity(&w)

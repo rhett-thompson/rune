@@ -228,7 +228,12 @@ World-space CPU particles emitted from the entity transform. Existing particles 
 
 Draws a built-in cube, horizontal XZ plane, or vertical XY quad facing local +Z through the 3D rendering path. Set `primitive` explicitly to draw a built-in shape; omission leaves an empty value. Transform sets pose and dimensions. Optional material assets enable the r3d material pipeline; without a material the component color supplies the surface color.
 
-`primitive: "static"` styles geometry installed with `ecs.set_static_mesh`; it creates no surface by itself. The setter copies mesh buffers, while `ecs.set_static_mesh_owned` transfers owned buffers on success. Runtime geometry is not serialized: reinstall it after loading or replacing the World. See the runtime geometry guide for collision and transform requirements.
+`primitive: "static"` styles installed render geometry. The component creates
+no surface by itself. `ecs.set_static_mesh` copies vertices, indices and
+optional UVs. `ecs.set_static_mesh_owned` transfers those buffers on success.
+Reinstall runtime geometry after loading or replacing the World. See
+[render and collision meshes](static-geometry.md#render-and-collision-meshes)
+for collision-only and render-only options.
 
 [Guide / example](../README.md#asset-backed-3d-models) · [Runtime geometry](static-geometry.md) · [Implementation](../rune/ecs/render_components.odin)
 
@@ -339,7 +344,12 @@ Sets scene ambient color and intensity for lit 3D materials. No position is need
 
 ### DirectionalLight
 
-Provides a directional 3D light. Direction is an explicit vector, independent of entity position. `range` sets the camera-centered directional shadow radius. Shadow controls apply through r3d; enable shadows on both relevant lights and shadow-casting geometry. All three light types accept `shadow_profile`, `shadow_overrides`, and `shadows_disabled`; see [shadow profiles](shadows.md) for precedence, update policies, and hot reload.
+Provides a directional 3D light. Direction is an explicit vector, independent of entity position. `range` controls shadow coverage and fading independently of the camera's far plane. Enable shadows on both the light and shadow-casting geometry. All three light types accept `shadow_profile`, `shadow_overrides`, and `shadows_disabled`. See [shadow profiles](shadows.md) for precedence, update policies, and hot reload.
+
+On Windows and Linux AMD64, deferred lighting can group up to four consecutive
+unshadowed directional lights in one draw. Local lights and shadowed lights
+break the group. The light budget stays the same. Small pixel differences
+can occur because the renderer rounds to RGB16F once per group.
 
 All three light types also accept `fog_energy`. Omit it or use `null` to retain
 the native multiplier of 1; an explicit zero disables that light's volumetric
@@ -354,7 +364,7 @@ volumetric scattering while preserving the light's surface intensity.
 | `direction` | 3-item array of number | `[-0.35, -1, -0.45]` | Explicit light direction vector. |
 | `color` | 4-item array of integer; ≥ 0; ≤ 255 | `[255, 255, 255, 255]` | RGBA color with channels from 0 through 255. |
 | `intensity` | number; ≥ 0 | `1` | Light/effect strength. |
-| `range` | number; > 0 | `16` | Directional shadow radius around the camera. |
+| `range` | number; > 0 | `16` | View depth in world units where directional shadows finish fading. |
 | `fog_energy` | finite number; ≥ 0, or null | `1` | Volumetric fog contribution multiplier: `intensity * fog_energy`. Null restores 1; zero removes this light's scattering contribution. Surface lighting is unchanged. |
 | `specular` | number; ≥ 0 | `1` | Specular contribution multiplier. |
 | `shadows` | boolean | `false` | Enable shadow casting for geometry, or shadows for this light. |
@@ -390,7 +400,14 @@ Provides a local omnidirectional light at the entity's composed world transform 
 
 ### SpotLight
 
-Provides a cone light at the entity's composed world transform position, including parent rotation and scale, with an explicit world-space direction. Inner/outer cone angles are degrees; outer must be at least inner. Direction is not derived from transform rotation. Range is in world units.
+Provides a cone light at the entity's composed world transform position,
+including parent rotation and scale. Direction is an explicit world-space
+vector. Range is in world units.
+
+Rune validates and stores both cone angles in degrees. The light gizmo uses
+`outer_angle`, but the [scene bridge](../rune/r3d_bridge/light_cache.odin)
+currently leaves both native cutoffs at R3D's defaults. Editing the angles
+can therefore change the gizmo without changing the rendered cone.
 
 [Guide / example](../README.md#asset-backed-3d-models) · [Implementation](../rune/ecs/light.odin)
 
@@ -598,8 +615,10 @@ For CPU queries, `ecs.resolve_camera_clip_planes(camera.near, camera.far,
 default_near, default_far)` returns the two resolved distances and a validity
 flag. Supply the same defaults as the renderer.
 
-The active camera's range applies to scene culling, auxiliary depth, grid and
-collider overlays, and console picking and selection. For a separate view,
+The active camera's range applies to scene culling, auxiliary depth, console
+picking and selection, and the R3D bridge's `grid_slices` and `draw_colliders`
+overlays. The separate [F3 and navmesh gizmos](../README.md#runtime-gizmos)
+use raylib's global clip planes. For a separate view,
 see [filtered depth](filtered-depth.md) and [foreground views](overlays-3d.md#regular-foreground-render-views).
 
 [Guide / example](../examples/camera_switching/README.md) · [Implementation](../rune/ecs/camera.odin)

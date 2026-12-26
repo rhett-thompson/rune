@@ -1,0 +1,217 @@
+diff --git a/src/modules/r3d_shader.h b/src/modules/r3d_shader.h
+--- a/src/modules/r3d_shader.h
++++ b/src/modules/r3d_shader.h
+@@ -1418,6 +1418,9 @@
+ bool r3d_shader_load_scene_decal(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_deferred_ambient(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_deferred_lighting(r3d_shader_custom_t* custom);
++// Two vec4 uniforms per light. Keep in sync with deferred/lighting.frag.
++#define RUNE_DIRECTIONAL_CAP 4
++void r3d_shader_set_directionals(int count, const float* values);
+ bool r3d_shader_load_deferred_compose(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_deferred_fog(r3d_shader_custom_t* custom);
+ bool r3d_shader_load_deferred_vfog_transmittance(r3d_shader_custom_t* custom);
+diff --git a/src/modules/r3d_shader.c b/src/modules/r3d_shader.c
+--- a/src/modules/r3d_shader.c
++++ b/src/modules/r3d_shader.c
+@@ -1364,10 +1364,20 @@
+     return true;
+ }
+ 
++static GLint directionalCountLoc, directionalDataLoc;
++
++void r3d_shader_set_directionals(int count, const float* values)
++{
++    if (count) glUniform4fv(directionalDataLoc, 2 * count, values);
++    glUniform1i(directionalCountLoc, count);
++}
++
+ bool r3d_shader_load_deferred_lighting(r3d_shader_custom_t* custom)
+ {
+     DECL_SHADER(r3d_shader_deferred_lighting_t, deferred, lighting);
+     LOAD_SHADER(lighting, SCREEN_VERT, LIGHTING_FRAG);
++    directionalCountLoc = glGetUniformLocation(lighting->id, "uDirectionalCount");
++    directionalDataLoc = glGetUniformLocation(lighting->id, "uDirectionalData[0]");
+ 
+     SET_UNIFORM_BUFFER(lighting, LightBlock, R3D_SHADER_BLOCK_SLOT_LIGHT);
+     SET_UNIFORM_BUFFER(lighting, ViewBlock, R3D_SHADER_BLOCK_SLOT_VIEW);
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -2406,6 +2406,47 @@
+     return R3D_TARGET_SSR;
+ }
+ 
++static const r3d_light_t* visible_light(uint32_t index)
++{
++    return r3d_pool_get(R3D_MOD_LIGHT.pool, R3D_MOD_LIGHT.visible[index]);
++}
++
++static bool unshadowed_directional(const r3d_light_t* light)
++{
++    return light->type == R3D_LIGHT_DIR && (light->shadowLayer < 0 || light->shadowOpacity == 0.0f);
++}
++
++// Keep draw order and additive blending over emission. Never cross a local
++// or shadowed light. Singletons use the existing one-light path.
++static uint32_t draw_directional_batch(uint32_t first)
++{
++    float values[8 * RUNE_DIRECTIONAL_CAP];
++    uint32_t count = 0;
++    while (count < RUNE_DIRECTIONAL_CAP && first + count < R3D_MOD_LIGHT.visibleCount)
++    {
++        const r3d_light_t* light = visible_light(first + count);
++        if (!unshadowed_directional(light)) break;
++        float* dst = values + 8 * count++;
++        dst[0] = light->direction.x;
++        dst[1] = light->direction.y;
++        dst[2] = light->direction.z;
++        dst[3] = light->energy;
++        dst[4] = light->color.x;
++        dst[5] = light->color.y;
++        dst[6] = light->color.z;
++        dst[7] = light->specular;
++    }
++    if (count < 2) return 0;
++
++    r3d_driver_set_scissor(0, 0, R3D_TARGET_SIZE_W, R3D_TARGET_SIZE_H);
++    // LightBlock must be bound even if the first draw uses only the array.
++    r3d_shader_bind_uniform_block(R3D_SHADER_BLOCK_LIGHT);
++    r3d_shader_set_directionals(count, values);
++    R3D_RENDER_SCREEN();
++    r3d_shader_set_directionals(0, NULL);
++    return count;
++}
++
+ void pass_deferred_lights(void)
+ {
+     /* --- Setup OpenGL pipeline --- */
+@@ -2435,8 +2476,20 @@
+ 
+     /* --- Calculate lighting contributions --- */
+ 
+-    R3D_LIGHT_FOR_EACH_VISIBLE(light)
+-    {
++    for (uint32_t i = 0; i < R3D_MOD_LIGHT.visibleCount; )
++    {
++        const r3d_light_t* light = visible_light(i);
++        if (unshadowed_directional(light))
++        {
++            uint32_t count = draw_directional_batch(i);
++            if (count)
++            {
++                i += count;
++                continue;
++            }
++        }
++        i++;
++
+         // Set scissors rect
+         r3d_rect_t dst = {0, 0, R3D_TARGET_SIZE_W, R3D_TARGET_SIZE_H};
+         if (light->type != R3D_LIGHT_DIR)
+diff --git a/shaders/deferred/lighting.frag b/shaders/deferred/lighting.frag
+--- a/shaders/deferred/lighting.frag
++++ b/shaders/deferred/lighting.frag
+@@ -38,6 +38,10 @@
+ // Uniforms
+ // ================================
+ 
++// RUNE_DIRECTIONAL_CAP pairs of (direction, energy) and (color, specular).
++uniform int uDirectionalCount;
++uniform vec4 uDirectionalData[8];
++
+ uniform sampler2D uAlbedoTex;
+ uniform sampler2D uNormalTex;
+ // Rune: receiver planes use geometry normals, independent of normal maps.
+@@ -57,6 +61,48 @@
+ #include <wrap/light.glsl>
+ #include <wrap/view.glsl>
+ 
++void ShadeLight(vec3 N, vec3 V, vec3 L, float NoV, float NoL, vec3 albedo,
++                vec4 orm, vec3 F0, vec3 lightColE, float specular,
++                out vec3 diff, out vec3 spec)
++{
++    vec3 H = normalize(V + L);
++    float LoH = max(dot(L, H), 0.0);
++    float NoH = max(dot(N, H), 0.0);
++
++    diff = L_Diffuse(orm.g, NoV, NoL, LoH);
++    diff *= albedo * lightColE * (1.0 - orm.b);
++    spec = L_Specular(F0, orm.g, NoV, NoL, NoH, LoH);
++    spec *= lightColE * specular;
++}
++
++void ShadeDirectionals(ivec2 pixCoord, vec3 P)
++{
++    vec3 N = V_GetWorldNormal(uNormalTex, pixCoord);
++    vec3 V = normalize(uView.position - P);
++    float NoV = max(dot(N, V), 1e-4);
++    vec3 albedo = texelFetch(uAlbedoTex, pixCoord, 0).rgb;
++    vec4 orm = texelFetch(uOrmTex, pixCoord, 0);
++    vec3 F0 = PBR_F0(orm.b, orm.w, albedo);
++
++    // Accumulate in full precision before blending into the RGB16F targets.
++    FragDiff = vec4(0.0);
++    FragSpec = vec4(0.0);
++    for (int i = 0; i < uDirectionalCount; ++i)
++    {
++        vec4 dir = uDirectionalData[2 * i];
++        vec3 L = -dir.xyz;
++        float NoL = dot(N, L);
++        if (NoL <= 0.0) continue;
++
++        vec4 color = uDirectionalData[2 * i + 1];
++        vec3 diff, spec;
++        ShadeLight(N, V, L, NoV, NoL, albedo, orm, F0,
++                   color.rgb * dir.w, color.w, diff, spec);
++        FragDiff += vec4(diff, 1.0);
++        FragSpec += vec4(spec, 1.0);
++    }
++}
++
+ // ================================
+ // Main Function
+ // ================================
+@@ -69,6 +115,11 @@
+ 
+     float depth = texelFetch(uDepthTex, pixCoord, 0).r;
+     vec3 P = V_GetWorldPosition(vTexCoord, depth);
++    if (uDirectionalCount > 0)
++    {
++        ShadeDirectionals(pixCoord, P);
++        return;
++    }
+ 
+     /* Compute the original range and cone factors before evaluating the BRDF. */
+ 
+@@ -120,27 +171,9 @@
+     vec3 V = normalize(uView.position - P);
+     float NoV = max(dot(N, V), 1e-4);
+ 
+-    /* Compute the halfway vector between the view and light directions */
+-
+-    vec3 H = normalize(V + L);
+-
+-    float LoH = max(dot(L, H), 0.0);
+-    float NoH = max(dot(N, H), 0.0);
+-
+-    /* Compute light color energy */
+-
+-    vec3 lightColE = uLight.color * uLight.energy;
+-
+-    /* Compute diffuse lighting */
+-
+-    vec3 diff = L_Diffuse(orm.g, NoV, NoL, LoH);
+-    diff *= albedo * lightColE * (1.0 - orm.b);
+-
+-    /* Compute specular lighting */
+-
+-    vec3 F0 = PBR_F0(orm.b, orm.w, albedo);
+-    vec3 spec = L_Specular(F0, orm.g, NoV, NoL, NoH, LoH);
+-    spec *= lightColE * uLight.specular;
++    vec3 diff, spec;
++    ShadeLight(N, V, L, NoV, NoL, albedo, orm, PBR_F0(orm.b, orm.w, albedo),
++               uLight.color * uLight.energy, uLight.specular, diff, spec);
+ 
+     if (uLight.shadowLayer >= 0 && uLight.shadowOpacity != 0.0 && shadow > 1e-4)
+     {

@@ -17,7 +17,13 @@ For native shader changes, follow the pinned patch and rebuild order in
 [r3d-shadows](third_party/r3d-shadows/README.md). Relink validators and games
 against the rebuilt objects and check driver logs for every requested pass.
 The post-processing runtime validator compares tiled distortion and color-only
-window presentation against reference pixels at two render scales.
+window presentation against reference pixels at two render scales. It also
+exercises forward light list changes and compares direct native FXAA with
+intermediate output, including the FINAL effect fallback. Check the geometric
+normal write masks against the pinned target lists when changing attachments.
+For changes to material defaults or deferred light grouping, run the same
+validator's map, alpha-cutout and linear diffuse/specular checks. Keep native
+fallback texels and light uniform capacities aligned with the pinned shaders.
 
 Scene documents are the source of truth for authored levels. Game level editors
 own creating and saving them; Rune owns validating, loading, and instantiating

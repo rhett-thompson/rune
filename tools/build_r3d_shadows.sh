@@ -82,6 +82,12 @@ git -C "$work/r3d" apply --reverse --check "$native_root/shader-portability.patc
 git -C "$work/r3d" apply --check "$native_root/scene-output.patch"
 git -C "$work/r3d" apply "$native_root/scene-output.patch"
 git -C "$work/r3d" apply --reverse --check "$native_root/scene-output.patch"
+for patch in forward-lights.patch deferred-lighting.patch optional-geometry-normal.patch direct-fxaa.patch \
+             geometry-maps.patch directional-batches.patch; do
+    git -C "$work/r3d" apply --check "$native_root/$patch"
+    git -C "$work/r3d" apply "$native_root/$patch"
+    git -C "$work/r3d" apply --reverse --check "$native_root/$patch"
+done
 cp "$raylib_headers/raylib.h" "$raylib_headers/raymath.h" "$raylib_headers/rlgl.h" "$work/headers/"
 cp "$native_root/r3d_config.h" "$work/headers/r3d_config.h"
 "$python" "$root/tools/generate_r3d_shader_headers.py" --source "$work/r3d" --output "$work/generated"

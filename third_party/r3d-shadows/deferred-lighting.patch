@@ -1,0 +1,84 @@
+diff --git a/shaders/deferred/lighting.frag b/shaders/deferred/lighting.frag
+--- a/shaders/deferred/lighting.frag
++++ b/shaders/deferred/lighting.frag
+@@ -65,19 +65,42 @@
+ {
+     ivec2 pixCoord = ivec2(gl_FragCoord.xy);
+ 
+-    /* Get position and normal in world space */
++    /* Reconstruct position before fetching the material. */
+ 
+     float depth = texelFetch(uDepthTex, pixCoord, 0).r;
+-    vec3 N = V_GetWorldNormal(uNormalTex, pixCoord);
+-    vec3 receiverNormal = V_GetWorldNormal(uGeomNormalTex, pixCoord);
+     vec3 P = V_GetWorldPosition(vTexCoord, depth);
+ 
+-    /* Compute light direction and the dot product of the normal and light direction */
++    /* Compute the original range and cone factors before evaluating the BRDF. */
+ 
+     vec3 Ldelta = uLight.position - P;
+     float Ldist = length(Ldelta);
+ 
+     vec3 L = (uLight.type == LIGHT_DIR) ? -uLight.direction : Ldelta / max(Ldist, 1e-4);
++
++    float shadow = 1.0;
++
++    if (uLight.type != LIGHT_DIR)
++    {
++        float atten = pow(1.0 - clamp(Ldist / max(uLight.range, 1e-8), 0.0, 1.0), uLight.falloff);
++        shadow *= atten;
++    }
++
++    if (uLight.type == LIGHT_SPOT)
++    {
++        float theta = dot(L, -uLight.direction);
++        shadow *= L_SpotAttenuation(theta, uLight.outerCutOff, uLight.innerCutOff);
++    }
++
++    // Keep even very weak contributions. The shadow sampling threshold below
++    // does not determine whether a light contributes to the scene.
++    if (shadow == 0.0)
++    {
++        FragDiff = vec4(0.0);
++        FragSpec = vec4(0.0);
++        return;
++    }
++
++    vec3 N = V_GetWorldNormal(uNormalTex, pixCoord);
+     float NoL = dot(N, L);
+ 
+     if (NoL <= 0.0)
+@@ -119,28 +142,16 @@
+     vec3 spec = L_Specular(F0, orm.g, NoV, NoL, NoH, LoH);
+     spec *= lightColE * uLight.specular;
+ 
+-    /* Compute shadow factor */
+-
+-    float shadow = 1.0;
+-
+-    if (uLight.type != LIGHT_DIR)
+-    {
+-        float atten = pow(1.0 - clamp(Ldist / max(uLight.range, 1e-8), 0.0, 1.0), uLight.falloff);
+-        shadow *= atten;
+-    }
+-
+-    if (uLight.type == LIGHT_SPOT)
+-    {
+-        float theta = dot(L, -uLight.direction);
+-        shadow *= L_SpotAttenuation(theta, uLight.outerCutOff, uLight.innerCutOff);
+-    }
+-
+     if (uLight.shadowLayer >= 0 && uLight.shadowOpacity != 0.0 && shadow > 1e-4)
+     {
+         mat2 diskRot = L_ShadowDebandingMatrix(gl_FragCoord.xy);
+         switch (uLight.type)
+         {
+-        case LIGHT_DIR:  shadow *= L_SampleShadowDir(uLight, P, depth, NoL, diskRot, receiverNormal); break;
++        case LIGHT_DIR: {
++            vec3 receiverNormal = V_GetWorldNormal(uGeomNormalTex, pixCoord);
++            shadow *= L_SampleShadowDir(uLight, P, depth, NoL, diskRot, receiverNormal);
++            break;
++        }
+         case LIGHT_SPOT: shadow *= L_SampleShadowSpot(uLight, P, NoL, diskRot); break;
+         case LIGHT_OMNI: shadow *= L_SampleShadowOmni(uLight, P, NoL, diskRot); break;
+         }

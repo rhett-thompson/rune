@@ -12,8 +12,14 @@ changes are in [stable-projection.patch](stable-projection.patch),
 [bloom-resolution.patch](bloom-resolution.patch),
 [output-antialiasing.patch](output-antialiasing.patch),
 [output-color.patch](output-color.patch),
-[shader-portability.patch](shader-portability.patch), and
-[scene-output.patch](scene-output.patch). Rune's bridge loads the included
+[shader-portability.patch](shader-portability.patch),
+[scene-output.patch](scene-output.patch),
+[forward-lights.patch](forward-lights.patch),
+[deferred-lighting.patch](deferred-lighting.patch),
+[optional-geometry-normal.patch](optional-geometry-normal.patch),
+[direct-fxaa.patch](direct-fxaa.patch),
+[geometry-maps.patch](geometry-maps.patch), and
+[directional-batches.patch](directional-batches.patch). Rune's bridge loads the included
 objects on Windows AMD64 and Linux AMD64. They replace four members of the
 bundled native archive without modifying the r3d-odin submodule or its bindings.
 Other targets use the upstream renderer.
@@ -42,11 +48,47 @@ target. Composition then adds diffuse and specular directly and skips the
 albedo, ORM and reflection reads. The existing calculation remains active
 when an SSR target is present.
 
-`Scene3D_Settings.color_only_presentation` opts into a color blit for views
+The forward pass updates its existing light uniform buffer in place. It
+selects lights per mesh as before, reusing the preceding draw's complete
+block only on a byte-for-byte match. Each pass starts with an empty cache.
+Environment probes keep their own upload path.
+
+Deferred point and spot lights evaluate their range and cone attenuation
+before reading material textures. Only an exact zero skips shading. The
+directional shadow branch fetches its geometric normal only when it samples
+the shadow map. With no queued decals or visible directional shadow maps,
+indexed color masks suppress the geometric-normal clear and writes for
+opaque and alpha-prepass draws. The texture remains allocated and bound.
+Check indices 6 in `R3D_TARGET_ALL_DEFERRED` and 4 in `R3D_TARGET_GBUFFER`
+when updating the native pin. Linear depth remains at G-buffer location 5.
+
+Built-in geometry skips texture fetches for missing albedo, normal, emission
+and ORM maps using a draw-uniform mask. The constants must match the pinned
+`load_white` and `load_normal` texels, including 127/255 for the normal's
+first two channels. Custom surface shaders keep their own material sampling.
+The opaque pass reuses the built-in model and normal uniforms only for a
+byte-identical transform within that pass.
+
+Deferred lighting groups up to four consecutive unshadowed directionals per
+draw. The group shares its material, position and view reads, with the full
+diffuse and specular calculation per light. Local lights, shadowed lights
+and singletons keep the individual path. Accumulation stays in draw order,
+using full precision inside the group before additive blending over emission
+in the RGB16F targets. This can change final rounding. Keep
+`RUNE_DIRECTIONAL_CAP` in sync with the two vec4 uniforms per light in
+`shaders/deferred/lighting.frag`. Neither patch changes native structure sizes.
+
+`Scene3D_Settings.color_only_presentation` opts into color-only output for views
 with no later depth consumers. It applies to a full window at 1:1 or an
 integral nearest upscale. Crops, other filters, offscreen destinations,
 multisampled windows and Rune debug geometry keep the existing presentation
 path. The scene depth buffer and all internal passes remain available.
+
+When FXAA is the last scene effect at 1:1, it can write directly to the
+window. Both FXAA paths explicitly round to the nearest RGB16F value
+with ties to even and set opaque alpha. A FINAL effect such as grain keeps
+the intermediate image. The direct path also checks the requested scene
+output and framebuffer size.
 
 Full-resolution bloom evaluates the existing highlight prefilter at each scene
 pixel. It retains the half-resolution mip chain and its filter offsets for the
@@ -188,6 +230,27 @@ version directives; include fragments such as `include/user/scene.vert` must
 never replace the same-named scene entry point.
 
 ## Validation
+
+On Windows AMD64 with Intel Arc Graphics, the post-processing runtime
+validator matched explicit RGBA8 fallback texels across all 16 material
+map combinations and checked both material and texture alpha cutouts.
+It compared linear diffuse and specular values against single-light sums
+for three materials, including a back-facing light, a local light between
+directionals, and more lights than fit in one group. The comparison allows
+for RGB16F blend rounding. Linux AMD64 was cross-compiled only.
+
+`tools/post_processing_validation --runtime` alternates opaque and alpha
+prepass meshes through directional shadows, a decal and views with neither.
+It checks linear depth, geometric normals and color-mask restoration. It
+also checks repeated and changing local light lists on transparent and
+opaque meshes, including pixels just outside both light ranges.
+
+On Windows AMD64 with Intel Arc Graphics, graded FXAA edges differed by
+one display level when only the direct path used half packing. Explicit
+rounding on both paths matched the intermediate reference for every pixel
+with and without subsequent film grain. The geometry and light checks,
+`light_scissor_validation --runtime` and `light_shadow_validation --runtime`
+also passed. Linux AMD64 objects were cross-compiled only.
 
 `tools/post_processing_validation --runtime` compares overlapping distortion
 volumes against the untiled reference before and after opting into color-only

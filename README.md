@@ -74,8 +74,8 @@ gameplay progress over authored scenes without rewriting the scene documents.
 
 - [Checkpoint saves](docs/save-load.md): opt-in components, game globals, spawned/deleted entities, per-scene progress, backups, and migrations. Try [Checkpoint Saves](examples/save_load_2d/README.md).
 
-- [Heightmap terrain](docs/terrain.md) supports chunked 3D landscapes, matching native collision, PNG/r16 heightmaps, up to 16 blended material layers, height/slope rules or authored RGBA control maps, and hot reload. Decorative grass, trees, rocks, and custom model details use GPU instancing. Try [Highland Walk](examples/terrain_3d/README.md).
-- [Runtime static geometry](docs/static-geometry.md): finite voxel surface extraction, merged in-memory meshes, shared triangle collision, material authoring, and automatic R3D resource ownership.
+- [Heightmap terrain](docs/terrain.md) supports chunked 3D landscapes, native collision, PNG/r16 heightmaps, up to 16 material layers, mipmapped paint masks, height and slope rules, and optional vertex tint. Decorative details use GPU instancing. Try [Highland Walk](examples/terrain_3d/README.md).
+- [Runtime static geometry](docs/static-geometry.md) supports voxel surface extraction, textured meshes with optional UVs, binary mesh storage, and shared or separate render and collision geometry.
 - [Memory diagnostics and maintenance](docs/memory.md): backing-buffer statistics, reclaimable component JSON, scene compaction, acknowledged change cleanup, and generated-mesh ownership transfer.
 
 - [Audio mixer buses](docs/audio-mixer.md) support volume, mute, fades, and reverb for built-in and project-defined buses.
@@ -328,6 +328,10 @@ To run the template directly from the engine checkout:
 
 ## Runtime lifecycle
 
+Check the success flag from `rune.init_project()` or `rune.init(path)` before
+creating a renderer or scheduling shutdown. Even a hidden window needs a
+working display. See [startup visibility and failure handling](docs/display.md#startup-visibility).
+
 The normal workflow registers components and systems, then lets the engine load
 and own the project's startup scene:
 
@@ -538,6 +542,11 @@ them; `navmesh` reports the current setting. Navigation display is disabled by
 default and independent of F3, so it can be shown without other gizmos. Disabled
 entities and unavailable meshes are skipped; asset reloads and runtime blocking
 are reflected each frame. The scene loop uses the active `Camera3D`.
+
+F3 and navmesh gizmos use raylib's global clip planes. They can differ from
+the R3D grid and collider overlays when the active camera overrides
+[`near` or `far`](docs/components.md#camera3d). Keep scene depth available
+when these gizmos should be occluded by world geometry.
 
 Projects can set the startup defaults in `project.json`:
 
@@ -831,6 +840,10 @@ High-DPI rendering is enabled by default. Configure `window.mode` as `windowed`,
 The engine fits the initial window to the desktop and restores its geometry
 after runtime mode changes. See [display settings](docs/display.md) for JSON,
 runtime APIs, coordinate conventions, and the `window` console command.
+
+For a game settings menu, use `rune.set_window_display` to choose a monitor
+and size at runtime. See [choosing a monitor and size](docs/display.md#choosing-a-monitor-and-size)
+for monitor indices, fullscreen resolutions and ownership of the mode list.
 
 Set `window.hidden` to `true` for console-driven runs that stay hidden through
 startup and the engine loop. Use `rune.set_window_hidden(&game, hidden)` or
@@ -1239,6 +1252,11 @@ it does not draw a `MeshRenderer`/`SphereRenderer` itself.
 r3d_bridge.draw_scene_ex(&bridge, &world, rune.asset_manager(game), scene_view)
 ```
 
+For a single camera, [prop frustum culling](docs/static-geometry.md#prop-culling-and-instancing) can skip
+offscreen primitives before material lookup. If only a HUD follows the scene,
+the view can also opt into [color-only presentation](docs/post-processing.md#window-presentation).
+Keep the default when later draws test against scene depth.
+
 For inspection tools, `r3d_bridge.scene_raycast(&world, origin, translation,
 ignore_entity, &bridge)` returns the closest rendered entity, world hit point,
 distance, and surface normal along a bounded ray segment. It supports cube,
@@ -1539,11 +1557,16 @@ Scenes provide light data with JSON components:
 r3d owns the active light budget and shading path. `PointLight` and `SpotLight`
 positions come from the entity's composed world transform, including ancestor
 translation, rotation, and scale. `SpotLight.direction` points from the light
-toward the center of its cone.
+toward the center of its cone. The scene bridge currently leaves the rendered
+cone angles at R3D's defaults. See [SpotLight](docs/components.md#spotlight)
+for the difference between authored angles and the debug gizmo.
 
 Runtime geometry installed with `ecs.set_static_mesh` can use a `MeshRenderer`
 with `primitive: "static"` for materials, fallback color, and shadow control.
-See [runtime static geometry](docs/static-geometry.md) for ownership and UV projection.
+Supply one `Mesh.uvs` pair per vertex or leave the channel empty for planar
+projection. If a separate renderer draws the surface, use
+`ecs.set_static_collision_mesh` for collision alone. See
+[runtime static geometry](docs/static-geometry.md) for ownership and mesh formats.
 
 `MeshRenderer`, `SphereRenderer`, and `ModelRenderer` can reference materials
 with a `material` field. `hot_reload.models` controls modified-time model
@@ -1804,11 +1827,14 @@ For perspective, `fovy` is the vertical field of view in degrees; for
 orthographic, it is the visible height in world units. For example:
 
 ```json
-"Camera3D": { "target": [0, 0.5, 0], "fovy": 6, "projection": "orthographic", "active": true }
+"Camera3D": { "target": [0, 0.5, 0], "fovy": 6, "projection": "orthographic", "near": 0.1, "far": 120, "active": true }
 ```
 
 In Odin, set `camera.projection = .orthographic`. Scene rendering and debug
-gizmos use the selected projection.
+gizmos use the selected projection. Both projections accept `near` and `far`
+in world units. An omitted or zero plane inherits its current renderer
+default. The resolved range must satisfy `0 < near < far`. See
+[Camera3D](docs/components.md#camera3d) for clipping, picking, and culling.
 
 The camera-switching sample has three `Camera3D` entities loaded from JSON.
 Press `1`, `2`, or `3` to select the wide, front, or side camera:

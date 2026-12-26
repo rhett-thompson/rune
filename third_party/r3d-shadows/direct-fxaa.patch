@@ -1,0 +1,90 @@
+diff --git a/src/r3d_draw.c b/src/r3d_draw.c
+--- a/src/r3d_draw.c
++++ b/src/r3d_draw.c
+@@ -480,6 +480,12 @@
+     {
+     case R3D_ANTI_ALIASING_MODE_FXAA:
+         sceneTarget = pass_post_fxaa(sceneTarget);
++        if (sceneTarget == R3D_TARGET_INVALID) // Already presented to the window.
++        {
++            r3d_stack_reset(R3D.stack);
++            cleanup_after_render();
++            return;
++        }
+         break;
+     case R3D_ANTI_ALIASING_MODE_SMAA:
+         sceneTarget = pass_post_smaa(sceneTarget);
+@@ -2977,15 +2983,42 @@
+     return sceneTarget;
+ }
+ 
++// Rune: only replace an exact color-only copy. Later screen effects, depth
++// consumers, diagnostic outputs and filtered/cropped views keep the scene target.
++static bool bind_fxaa_window(void)
++{
++    if (!PRESENT_COLOR_ONLY || R3D.screen.id != 0 || R3D.outputMode != R3D_OUTPUT_SCENE) return false;
++    for (int i = 0; i < R3D_ARRAY_SIZE(R3D.screenShaders[R3D_SCREEN_SHADER_STAGE_FINAL]); i++)
++    {
++        if (R3D.screenShaders[R3D_SCREEN_SHADER_STAGE_FINAL][i] != NULL) return false;
++    }
++
++    const Rectangle vp = R3D.viewState.viewport;
++    const int w = R3D_TARGET_SIZE_W, h = R3D_TARGET_SIZE_H;
++    if (w != GetRenderWidth() || h != GetRenderHeight() || vp.x != 0 || vp.y != 0 ||
++        vp.width != w || vp.height != h) return false;
++
++    // GL_SAMPLE_BUFFERS describes the bound draw framebuffer. If this window
++    // is multisampled the usual target bind must not reuse a stale FBO cache.
++    glBindFramebuffer(GL_FRAMEBUFFER, 0);
++    r3d_target_invalidate_cache();
++    GLint sampleBuffers = 0;
++    glGetIntegerv(GL_SAMPLE_BUFFERS, &sampleBuffers);
++    if (sampleBuffers != 0) return false;
++    glViewport(0, 0, w, h);
++    return true;
++}
++
+ r3d_target_t pass_post_fxaa(r3d_target_t sceneTarget)
+ {
+-    R3D_TARGET_BIND_AND_SWAP_SCENE(sceneTarget);
++    const bool window = bind_fxaa_window();
++    if (!window) R3D_TARGET_BIND(false, sceneTarget);
++    sceneTarget = r3d_target_swap_scene(sceneTarget);
+     R3D_SHADER_USE(post.fxaa[R3D.aaPreset]);
+-
+     R3D_SHADER_BIND_SAMPLER(post.fxaa[R3D.aaPreset], uSceneTex, r3d_target_get(sceneTarget));
++
+     R3D_RENDER_SCREEN();
+-
+-    return sceneTarget;
++    return window ? R3D_TARGET_INVALID : sceneTarget;
+ }
+ 
+ r3d_target_t pass_post_smaa(r3d_target_t sceneTarget)
+diff --git a/shaders/post/fxaa.frag b/shaders/post/fxaa.frag
+--- a/shaders/post/fxaa.frag
++++ b/shaders/post/fxaa.frag
+@@ -73,6 +73,17 @@
+ 
+ uniform sampler2D uSceneTex;
+ 
++// Match the RGB16F scene target on both routes. Some drivers truncate
++// render-target writes, so round to the nearest representable value here
++// before either conversion. Half subnormals are spaced 2^-24 apart.
++vec3 RoundSceneRGB16F(vec3 rgb)
++{
++    uvec3 bits = floatBitsToUint(rgb);
++    uvec3 normal = (bits + 4095u + ((bits >> 13u) & 1u)) & 0xffffe000u;
++    vec3 subnormal = roundEven(rgb * 16777216.0) / 16777216.0;
++    return mix(uintBitsToFloat(normal), subnormal, lessThan(abs(rgb), vec3(0.00006103515625)));
++}
++
+ // ================================
+ // Main Function
+ // ================================
+@@ -104,4 +115,5 @@
+         0.0,                        // fxaaConsoleEdgeThresholdMin
+         vec4(0.0)                   // fxaaConsole360ConstDir
+     );
++    FragColor = vec4(RoundSceneRGB16F(FragColor.rgb), 1.0);
+ }

@@ -116,6 +116,14 @@ try {
     run(["git", "-C", source, "apply", "--check", sceneOutputPatch]);
     run(["git", "-C", source, "apply", sceneOutputPatch]);
     run(["git", "-C", source, "apply", "--reverse", "--check", sceneOutputPatch]);
+    var renderPatches = ["forward-lights.patch", "deferred-lighting.patch", "optional-geometry-normal.patch",
+                         "direct-fxaa.patch", "geometry-maps.patch", "directional-batches.patch"];
+    for (var i = 0; i < renderPatches.length; ++i) {
+        var renderPatch = fs.BuildPath(nativeRoot, renderPatches[i]);
+        run(["git", "-C", source, "apply", "--check", renderPatch]);
+        run(["git", "-C", source, "apply", renderPatch]);
+        run(["git", "-C", source, "apply", "--reverse", "--check", renderPatch]);
+    }
     var headerRoot = fs.BuildPath(work, "headers"); mkdir(headerRoot);
     for (var i = 0; i < headers.length; ++i) fs.CopyFile(fs.BuildPath(raylibHeaders, headers[i]), fs.BuildPath(headerRoot, headers[i]), true);
     fs.CopyFile(fs.BuildPath(nativeRoot, "r3d_config.h"), fs.BuildPath(headerRoot, "r3d_config.h"), true);
